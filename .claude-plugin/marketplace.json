@@ -1,11 +1,18 @@
 {
   "name": "mba-life-board",
-  "owner": { "name": "hmslydia" },
+  "owner": {
+    "name": "hmslydia"
+  },
   "plugins": [
     {
       "name": "mba-life-board",
       "source": "./plugins/mba-life-board",
-      "description": "One board for MBA life from Gmail, Calendar, CourseWorks and the job tracker, with a daily next step per project."
+      "description": "One board for MBA life from Gmail, Calendar, CourseWorks and the job tracker, with a daily next step per project.",
+      "version": "0.1.0",
+      "category": "productivity"
     }
-  ]
+  ],
+  "metadata": {
+    "description": "MBA Life Board: one board for classes, recruiting and club life from your Gmail and Google Calendar."
+  }
 }
