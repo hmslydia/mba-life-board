@@ -1,0 +1,206 @@
+<title>MBA Life Board</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: headline, then one card per project with its next step, then open items grouped by area. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #1b2230; --muted: #5a6475; --line: #dde2ea;
+  --accent: #1f5fae; --accent-soft: #e6eefa; --warn: #a65b00; --warn-soft: #fbf0e1;
+  --display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #1a2029; --fg: #e8ecf2; --muted: #9aa5b6; --line: #2c3442;
+  --accent: #7fb0f0; --accent-soft: #1d2b40; --warn: #f0b46a; --warn-soft: #33261a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #1a2029; --fg: #e8ecf2; --muted: #9aa5b6; --line: #2c3442;
+  --accent: #7fb0f0; --accent-soft: #1d2b40; --warn: #f0b46a; --warn-soft: #33261a; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--body); margin: 0;
+  padding: 28px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px)) }
+main { max-width: 860px; margin: 0 auto; display: grid; gap: 26px }
+h1, h2, h3 { font-family: var(--display); line-height: 1.2; margin: 0; text-wrap: balance }
+h1 { font-size: 1.9rem } h2 { font-size: 1.2rem } h3 { font-size: 1rem }
+p { margin: 0 }
+.headline { font-size: 1.1rem; max-width: 62ch }
+.fresh { font-size: .85rem; color: var(--muted) }
+.projects { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)) }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0 }
+.area { font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
+.next { background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; font-size: .92rem }
+.next b { color: var(--accent) }
+.group { display: grid; gap: 8px }
+.items { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px }
+.items li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 14px; border-top: 1px solid var(--line); min-width: 0 }
+.items li:first-child { border-top: 0 }
+.t { font-weight: 500; overflow-wrap: anywhere }
+.t a { color: inherit }
+.sub { grid-column: 1; font-size: .85rem; color: var(--muted) }
+.soon { color: var(--warn); font-weight: 500 }
+.acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; align-items: center }
+.acts button { font: 500 .8rem var(--body); border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 6px; padding: 4px 10px; cursor: pointer }
+.acts button:hover { border-color: var(--accent) }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.empty { color: var(--muted); padding: 12px 14px }
+.note { font-size: .85rem; color: var(--muted) }
+.note.warn { color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 6px 10px }
+</style>
+
+<main>
+  <header style="display:grid;gap:8px">
+    <h1>MBA Life Board</h1>
+    <p class="headline" id="headline"></p>
+    <p class="fresh" id="fresh"></p>
+  </header>
+  <section style="display:grid;gap:12px">
+    <h2>Projects and next steps</h2>
+    <div class="projects" id="projects"></div>
+  </section>
+  <section style="display:grid;gap:16px" id="groups"></section>
+  <p class="note" id="note"></p>
+</main>
+
+<script id="snapshot" type="application/json">__SNAPSHOT__</script>
+<script>
+(function () {
+  var AREAS = [["recruiting", "Recruiting"], ["academic", "Classes"], ["social", "Social and clubs"], ["", "Other"]];
+  var state = { board: readSnapshot(), live: false, canEdit: false, db: null, hidden: {} };
+
+  function readSnapshot() {
+    try { return JSON.parse(document.getElementById("snapshot").textContent) || {}; } catch (e) { return {}; }
+  }
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function safeUrl(u) { return typeof u === "string" && u.indexOf("https://") === 0 ? u : null; }
+  function tz() { return (state.board.timezone) || undefined; }
+  function fmt(iso, withTime) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    var o = { weekday: "short", month: "short", day: "numeric", timeZone: tz() };
+    if (withTime && iso.length > 10) { o.hour = "numeric"; o.minute = "2-digit"; }
+    try { return d.toLocaleString(undefined, o); } catch (e) { delete o.timeZone; return d.toLocaleString(undefined, o); }
+  }
+  function soon(iso) {
+    var t = Date.parse(iso || "");
+    return !isNaN(t) && t - Date.now() < 48 * 3600e3 && t > Date.now() - 24 * 3600e3;
+  }
+  function visible(it) {
+    if (state.hidden[it.id]) return false;
+    if (it.snooze_until && Date.parse(it.snooze_until) > Date.now()) return false;
+    return true;
+  }
+
+  function render() {
+    var b = state.board, items = (b.items || []).filter(visible);
+    document.getElementById("headline").textContent = b.headline || "Your board fills in after the first check.";
+    var f = b.updated_at ? "Updated " + fmt(b.updated_at, true) : "Not updated yet";
+    document.getElementById("fresh").textContent = f + (state.live ? "" : " · saved copy");
+
+    var pw = document.getElementById("projects");
+    pw.replaceChildren();
+    (b.projects || []).forEach(function (p) {
+      var c = el("div", "card");
+      c.appendChild(el("div", "area", p.area || ""));
+      c.appendChild(el("h3", null, p.title || ""));
+      if (p.summary) c.appendChild(el("p", "note", p.summary));
+      if (p.next_step) { var n = el("p", "next"); n.appendChild(el("b", null, "Next: ")); n.appendChild(document.createTextNode(p.next_step)); c.appendChild(n); }
+      pw.appendChild(c);
+    });
+    if (!pw.children.length) pw.appendChild(el("p", "note", "Projects appear after the first morning brief."));
+
+    var gw = document.getElementById("groups");
+    gw.replaceChildren();
+    AREAS.forEach(function (a) {
+      var list = items.filter(function (it) {
+        var ar = it.area || "";
+        return a[0] ? ar === a[0] : !AREAS.some(function (x) { return x[0] && x[0] === ar; });
+      });
+      if (!list.length) return;
+      var g = el("div", "group");
+      g.appendChild(el("h2", null, a[1] + " (" + list.length + ")"));
+      var ul = el("ul", "items");
+      list.forEach(function (it) { ul.appendChild(row(it)); });
+      g.appendChild(ul);
+      gw.appendChild(g);
+    });
+    if (!gw.children.length) gw.appendChild(el("p", "empty", "Nothing open right now."));
+  }
+
+  function row(it) {
+    var li = el("li");
+    var t = el("div", "t"), url = safeUrl(it.url);
+    if (it.org) t.appendChild(document.createTextNode(it.org + " · "));
+    if (url) { var a = el("a", null, it.title || "(untitled)"); a.href = url; a.target = "_blank"; a.rel = "noopener"; t.appendChild(a); }
+    else t.appendChild(document.createTextNode(it.title || "(untitled)"));
+    li.appendChild(t);
+    var sub = el("div", "sub");
+    var bits = [String(it.status || "").replace(/_/g, " ")];
+    if (it.next_action) bits.push(it.next_action);
+    sub.appendChild(document.createTextNode(bits.filter(Boolean).join(" · ")));
+    if (it.date) { var d = el("span", soon(it.date) ? "soon" : null, " · " + fmt(it.date, true)); sub.appendChild(d); }
+    li.appendChild(sub);
+    if (state.canEdit) {
+      var acts = el("div", "acts");
+      var job = it.type === "job";
+      acts.appendChild(btn(job ? "Not interested" : "Done", function () { edit(it, { action: job ? "drop" : "done" }); }));
+      acts.appendChild(btn("Snooze 3 days", function () {
+        edit(it, { action: "snooze", until: new Date(Date.now() + 3 * 864e5).toISOString() });
+      }));
+      li.appendChild(acts);
+    }
+    return li;
+  }
+  function btn(label, fn) { var b = el("button", null, label); b.type = "button"; b.addEventListener("click", fn); return b; }
+
+  function edit(it, change) {
+    if (!state.db) return;
+    state.hidden[it.id] = true;
+    render();
+    var doc = { item_id: it.id, action: change.action, at: new Date().toISOString() };
+    if (change.until) doc.until = change.until;
+    state.db.collection("edits").add(doc).then(function () {
+      note("Saved. The next check applies it to your board.", false);
+    }, function () {
+      delete state.hidden[it.id];
+      render();
+      note("Couldn't save that. Tell Claude in your MBA Board project instead, for example \"done\" or \"snooze\".", true);
+    });
+  }
+  function note(text, warn) {
+    var n = document.getElementById("note");
+    n.textContent = text;
+    n.className = warn ? "note warn" : "note";
+  }
+
+  render();
+
+  // Live copy: the scheduled check writes board/current. Without it the saved copy above stays.
+  if (!window.claude || !window.claude.use) return;
+  var timer = setTimeout(function () { note("Showing the saved copy from the last update.", false); }, 10000);
+  window.claude.use("db").then(function (db) {
+    if (!db) { clearTimeout(timer); return; }
+    state.db = db;
+    db.doc("board/current").onSnapshot(function (snap) {
+      clearTimeout(timer);
+      if (snap.exists) {
+        var d = snap.data() || {};
+        if (!state.board.updated_at || (d.updated_at || "") >= state.board.updated_at) { state.board = d; state.live = true; }
+      }
+      render();
+    }, function () { clearTimeout(timer); });
+    // Changes made here but not yet applied by a check stay hidden across reloads.
+    db.collection("edits").onSnapshot(function (qs) {
+      qs.docs.forEach(function (s) { var e = s.data() || {}; if (e.item_id) state.hidden[e.item_id] = true; });
+      render();
+    }, function () {});
+    window.claude.use("user").then(function (u) {
+      if (!u) return;
+      u.isOwner().then(function (own) { state.canEdit = !!own; render(); });
+    });
+  }, function () { clearTimeout(timer); });
+})();
+</script>

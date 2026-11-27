@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "courseworks": {
+      "command": "python3",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/servers/courseworks_mcp.py"]
+    }
+  }
+}

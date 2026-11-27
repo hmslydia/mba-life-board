@@ -1,0 +1,632 @@
+#!/usr/bin/env python3
+"""The board: a local JSON store plus the deterministic half of every check.
+
+The model never reads the whole board or a whole source. It hands raw source data
+to `ingest`, which normalizes it, compares it with what is already on the board,
+saves the result, and prints only what is new or changed. `triage` decides what to
+ping. `view` prints a compact one-line-per-item summary for the daily next steps.
+
+  board.py init   <dir>                          create <dir>/board.json and config.json
+  board.py state  <dir>                          cursors the check needs (gmail_after, ...)
+  board.py ingest <dir> gmail    <signals.json>  signals the model pulled from Gmail
+  board.py ingest <dir> calendar <events.json> --source personal|partiful|campusgroups|canvas
+  board.py ingest <dir> jobs     <sheet.csv>     the job tracker sheet exported as CSV
+  board.py ingest <dir> canvas   <rows.json>     CourseWorks add-on rows (submission status)
+  board.py triage <dir> [--now ISO]              pings due now + whether the daily brief is due
+  board.py done-check <dir> [--now ISO]          record that a check finished (moves cursors)
+  board.py view   <dir> [--all]                  compact lines for the daily next steps
+  board.py steps  <dir> <steps.json>             save projects + one next step each
+  board.py update <dir> <id> key=value ...       chat actions: status=applied, snooze_until=...
+  board.py html   <dir>                          write <dir>/board.html (open in a browser)
+  board.py snapshot <dir>                        write <dir>/tmp/snapshot.json, the page's board/current doc
+  board.py page   <dir>                          write <dir>/board-page.html with the snapshot built in
+  board.py apply-edits <dir> <edits.json>        apply Done/Snooze presses saved by the page
+  board.py synced <dir> <version>                record the page's board/current version after a write
+  board.py set    <dir> key=value ...            change config.json (page_url=..., job_sheet_id=...)
+
+Python 3 standard library only. Times are stored as ISO 8601 with offsets.
+"""
+import csv
+import hashlib
+import html
+import json
+import os
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import match_jobs  # noqa: E402
+
+TRACKS = {
+    "job": ["discovered", "interested", "applied", "assessment", "interviewing", "offer", "rejected", "dropped"],
+    "event": ["suggested", "interested", "registered", "attended", "skipped"],
+    "assignment": ["upcoming", "in_progress", "submitted", "done"],
+    "task": ["open", "done", "dismissed"],
+}
+DONE = {"offer", "rejected", "dropped", "attended", "skipped", "submitted", "done", "dismissed"}
+GMAIL_KIND = {  # signal kind -> (item type, status, ping?)
+    "applied": ("job", "applied", False),
+    "assessment": ("job", "assessment", True),
+    "interview": ("job", "interviewing", True),
+    "rejected": ("job", "rejected", False),
+    "offer": ("job", "offer", True),
+    "event_registered": ("event", "registered", False),
+    "ask": ("task", "open", True),
+}
+DEFAULT_CONFIG = {
+    "timezone": "America/New_York",
+    "quiet_hours": [23, 7],
+    "brief_hour": 8,
+    "job_focus": {"ping": ["product manag", "strateg"], "skip": ["software engineer"]},
+    "calendars": {"personal": "", "partiful": "", "campusgroups": "", "canvas": ""},
+    "job_sheet_id": "",
+    "page_url": "",
+    "interests": ["AI", "tech", "product", "VC", "recruiting"],
+}
+INTERVIEW = re.compile(r"interview|\bscreen\b|1st round|first round|superday|recruiter", re.I)
+
+
+# ---------- storage ----------
+
+def _now(s=None):
+    if s:
+        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+    return datetime.now(timezone.utc)
+
+
+def _iso(d):
+    return d.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _tz(cfg):
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(cfg.get("timezone") or "America/New_York")
+    except Exception:
+        return timezone(timedelta(hours=-5))
+
+
+def load(d):
+    p = Path(d) / "board.json"
+    if not p.exists():
+        raise SystemExit(f"No board at {p}. Run: board.py init {d}")
+    return json.loads(p.read_text())
+
+
+def save(d, b):
+    p = Path(d) / "board.json"
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(b, indent=1, sort_keys=True))
+    os.replace(tmp, p)
+
+
+def config(d):
+    p = Path(d) / "config.json"
+    cfg = dict(DEFAULT_CONFIG)
+    if p.exists():
+        cfg.update(json.loads(p.read_text()))
+    return cfg
+
+
+def init(d):
+    Path(d).mkdir(parents=True, exist_ok=True)
+    if not (Path(d) / "config.json").exists():
+        (Path(d) / "config.json").write_text(json.dumps(DEFAULT_CONFIG, indent=1))
+    if not (Path(d) / "board.json").exists():
+        save(d, {"items": {}, "projects": {}, "meta": {"jobs_seen": [], "pinged": {}}})
+    return {"ok": True, "board": str(Path(d) / "board.json"), "config": str(Path(d) / "config.json")}
+
+
+# ---------- upsert with forward-only status ----------
+
+def _rank(item):
+    track = TRACKS.get(item.get("type"), [])
+    return track.index(item["status"]) if item.get("status") in track else -1
+
+
+SIG_KEYS = ("title", "date", "end", "status", "next_action", "url", "org")
+
+
+def _sig(item):
+    return hashlib.sha1(json.dumps({k: item.get(k) for k in SIG_KEYS}, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def upsert(b, new, now, by="agent", note=None):
+    """Merge `new` into the board. Returns ("new"|"changed"|None, item).
+
+    Status only moves forward automatically; going backward needs the user (update).
+    Fields the user set (snooze_until, handled_at, notes) are never overwritten.
+    """
+    items = b["items"]
+    old = items.get(new["id"])
+    if not old:
+        item = dict(new, created_at=_iso(now), updated_at=_iso(now), history=[])
+        item["history"].append({"at": _iso(now), "from": None, "to": item.get("status"), "by": by, "note": note})
+        item["sig"] = _sig(item)
+        items[item["id"]] = item
+        return "new", item
+    item = dict(old)
+    for k, v in new.items():
+        if k in ("status",) or v in (None, "", []):
+            continue
+        if k in ("snooze_until", "handled_at", "notes"):
+            continue
+        if k == "linked_threads":
+            seen = {t.get("url") for t in item.get("linked_threads", [])}
+            item["linked_threads"] = item.get("linked_threads", []) + [t for t in v if t.get("url") not in seen]
+            continue
+        item[k] = v
+    if new.get("status") and new["status"] != old.get("status"):
+        cand = dict(item, status=new["status"])
+        if _rank(cand) > _rank(old):
+            item["status"] = new["status"]
+            item.setdefault("history", []).append(
+                {"at": _iso(now), "from": old.get("status"), "to": new["status"], "by": by, "note": note})
+            item["history"] = item["history"][-30:]
+    sig = _sig(item)
+    if sig == old.get("sig"):
+        return None, old
+    item["sig"], item["updated_at"] = sig, _iso(now)
+    items[item["id"]] = item
+    return "changed", item
+
+
+def _slug(s, n=40):
+    return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:n].strip("-") or "x"
+
+
+# ---------- sources ----------
+
+def ingest_gmail(b, signals, now):
+    """Signals are what the check's model pulled out of Gmail search results, one per email:
+    {kind, company?, title, req_id?, thread_url, subject, date, when?, deadline?, text?, area?}
+    """
+    out = []
+    jobs = [i for i in b["items"].values() if i.get("type") == "job"]
+    newest = b["meta"].get("gmail_after")
+    for s in signals:
+        kind = s.get("kind")
+        if kind not in GMAIL_KIND:
+            continue
+        typ, status, ping = GMAIL_KIND[kind]
+        thread = {"subject": s.get("subject"), "url": s.get("thread_url"), "date": s.get("date")}
+        if s.get("date") and (not newest or s["date"] > newest):
+            newest = s["date"]
+        base = {"status": status, "type": typ, "linked_threads": [thread] if thread["url"] else [],
+                "source": "gmail", "priority": "now" if ping else "digest"}
+        if typ == "job":
+            res = match_jobs.match({"company": s.get("company"), "title": s.get("title"),
+                                    "req_id": s.get("req_id"), "url": s.get("posting_url"),
+                                    "text": " ".join(filter(None, [s.get("subject"), s.get("text")]))}, jobs)
+            if res["ambiguous"]:
+                iid = res["ambiguous"][0]
+                base.update(id=iid, needs_me=True, next_action=f"Which {s.get('company')} role is this about?")
+                base.pop("status")
+            else:
+                iid = res["match"] or res["new_id"]
+                base.update(id=iid, org=s.get("company"), area="recruiting", req_id=res["req_id"])
+                if not res["match"]:
+                    base["title"] = s.get("title") or f"{s.get('company')} role"
+        elif typ == "event":
+            iid = "gm-" + _slug(f"{s.get('title')}-{(s.get('when') or '')[:10]}")
+            base.update(id=iid, title=s.get("title"), org=s.get("company"), area=s.get("area") or "social",
+                        date=s.get("when"), date_kind="start")
+        else:
+            iid = "task-" + _slug(s.get("subject") or s.get("title"))
+            base.update(id=iid, title=s.get("title") or s.get("subject"), area=s.get("area") or "other",
+                        needs_me=True, next_action=s.get("next_action"), date=s.get("deadline"),
+                        date_kind="deadline" if s.get("deadline") else None)
+        if kind == "interview" and s.get("when"):
+            base["next_action"] = f"Interview {s['when']}"
+        if kind == "assessment" and s.get("deadline"):
+            base.update(next_action=f"Assessment due {s['deadline']}", date=s["deadline"], date_kind="deadline")
+        what, item = upsert(b, base, now, note=f"gmail: {s.get('subject')}")
+        if what:
+            out.append({"change": what, "id": item["id"], "title": item.get("title"), "status": item.get("status"),
+                        "ping": ping})
+            if item.get("type") == "job" and what == "new":
+                jobs.append(item)
+    if newest:
+        b["meta"]["gmail_after_pending"] = newest
+    return out
+
+
+def _event_time(e, key):
+    v = (e.get(key) or {})
+    return v.get("dateTime") or (v.get("date") and v["date"] + "T00:00:00"), "date" in v and "dateTime" not in v
+
+
+DELIVERABLE = re.compile(r"quiz|problem set|homework|survey|assignment|paper|case|exam|project|memo|deliverable", re.I)
+NOT_DELIVERABLE = re.compile(r"^session \d|review session|student hours|office hours|reading", re.I)
+
+
+def ingest_calendar(b, events, source, cfg, now, horizon_days=21):
+    out = []
+    until = now + timedelta(days=horizon_days)
+    wanted = [w.lower() for w in cfg.get("interests", [])]
+    suggested = 0
+    for e in events:
+        if e.get("status") == "cancelled":
+            continue
+        title = (e.get("summary") or "").strip()
+        start, all_day = _event_time(e, "start")
+        end, _ = _event_time(e, "end")
+        if not start:
+            continue
+        try:
+            st = _now(start if ("+" in start[10:] or start.endswith("Z")) else start + "+00:00")
+        except ValueError:
+            continue
+        if st > until or st < now - timedelta(days=1):
+            continue
+        new = {"title": title, "date": start, "end": end, "all_day": all_day, "url": e.get("htmlLink"),
+               "source": source if source != "personal" else "calendar", "source_id": e.get("id"),
+               "date_kind": "start", "type": "event", "priority": "digest"}
+        if source == "partiful":
+            new.update(id="pf-" + _slug(e.get("id") or title), area="social", status="registered")
+        elif source == "campusgroups":
+            if suggested >= 5 or not any(w in title.lower() for w in wanted):
+                continue
+            suggested += 1
+            new.update(id="cgs-" + _slug(e.get("id") or title), area="social", status="suggested")
+        elif source == "canvas":
+            clean = re.sub(r"\s*\[[^\]]*\]\s*$", "", title)
+            if NOT_DELIVERABLE.search(clean) or not DELIVERABLE.search(clean):
+                continue
+            course = re.search(r"\[([^\]]+)\]\s*$", title)
+            is_exam = bool(re.search(r"\bexam\b", clean, re.I))
+            new.update(id="canvas-" + hashlib.sha1((e.get("id") or title).encode()).hexdigest()[:12],
+                       title=clean, org=course.group(1) if course else None, area="academic",
+                       type="event" if is_exam else "assignment", status="registered" if is_exam else "upcoming",
+                       date_kind="start" if is_exam else "due")
+        else:  # personal: one-off events only; interviews move the job
+            if e.get("recurringEventId"):
+                continue
+            if INTERVIEW.search(title + " " + (e.get("description") or "")):
+                new.update(id="cal-" + _slug(e.get("id") or title), area="recruiting", status="registered",
+                           priority="now", next_action=f"Interview: {title}")
+            else:
+                new.update(id="cal-" + _slug(e.get("id") or title), area="other", status="registered")
+        what, item = upsert(b, new, now, note=f"calendar:{source}")
+        if what:
+            out.append({"change": what, "id": item["id"], "title": item["title"], "date": item.get("date"),
+                        "ping": item.get("priority") == "now"})
+    return out
+
+
+def ingest_jobs(b, rows, cfg, now):
+    focus = cfg.get("job_focus") or {}
+    ping = [re.compile(p, re.I) for p in focus.get("ping", [])]
+    skip = [re.compile(p, re.I) for p in focus.get("skip", [])]
+    seen = set(b["meta"].get("jobs_seen", []))
+    out = []
+    by_url = {i.get("url"): i for i in b["items"].values() if i.get("type") == "job" and i.get("url")}
+    for r in rows:
+        link = (r.get("Link") or "").strip()
+        if not link:
+            continue
+        if r.get("Status") == "Closed" and link in by_url:
+            it = by_url[link]
+            if it.get("status") in ("interested", "applied", "assessment", "interviewing") and not it.get("closed_on"):
+                upsert(b, {"id": it["id"], "closed_on": r.get("Closed On") or _iso(now)[:10],
+                           "next_action": "The posting closed."}, now)
+                out.append({"change": "closed", "id": it["id"], "title": it.get("title"), "ping": True})
+        if link in seen or r.get("Status") != "Open":
+            continue
+        seen.add(link)
+        title = r.get("Job Title") or ""
+        fit = "digest" if any(p.search(title) for p in skip) else ("ping" if any(p.search(title) for p in ping) else "digest")
+        new = {"id": f"job-{_slug(r.get('Company'), 24)}-{_slug(title)}", "type": "job", "status": "discovered",
+               "title": title, "org": r.get("Company"), "area": "recruiting", "url": link, "source": "jobs",
+               "notes": r.get("Location"), "priority": "now" if fit == "ping" else "digest"}
+        what, item = upsert(b, new, now, note="job tracker")
+        if what:
+            out.append({"change": what, "id": item["id"], "title": f"{item['org']}: {item['title']}",
+                        "url": link, "ping": fit == "ping"})
+    b["meta"]["jobs_seen"] = sorted(seen)
+    return out
+
+
+def ingest_canvas(b, rows, now):
+    """Rows from the CourseWorks add-on: {assignment_id, name, course, due_at, html_url, submitted, missing}."""
+    out = []
+    for r in rows:
+        if not r.get("due_at"):
+            continue
+        new = {"id": f"canvas-a{r['assignment_id']}", "title": r.get("name"), "org": r.get("course"),
+               "area": "academic", "type": "assignment", "date": r["due_at"], "date_kind": "due",
+               "url": r.get("html_url"), "source": "canvas", "source_id": str(r["assignment_id"]),
+               "status": "submitted" if r.get("submitted") else "upcoming", "priority": "digest"}
+        overdue = not r.get("submitted") and _now(r["due_at"]) < now
+        if overdue:
+            new.update(needs_me=True, priority="now",
+                       next_action="CourseWorks marks this missing." if r.get("missing") else "Past due and not submitted.")
+        what, item = upsert(b, new, now, note="courseworks")
+        if what:
+            out.append({"change": what, "id": item["id"], "title": item["title"], "status": item["status"],
+                        "ping": overdue})
+    return out
+
+
+# ---------- triage ----------
+
+def triage(b, cfg, now):
+    tz = _tz(cfg)
+    local = now.astimezone(tz)
+    q0, q1 = cfg.get("quiet_hours", [23, 7])
+    quiet = local.hour >= q0 or local.hour < q1
+    pinged = b["meta"].setdefault("pinged", {})
+    pings = []
+    for it in b["items"].values():
+        if it.get("status") in DONE or it.get("handled_at"):
+            continue
+        if it.get("snooze_until") and _now(it["snooze_until"]) > now:
+            continue
+        why = None
+        if it.get("date") and (it.get("type") in ("assignment", "task") or it.get("date_kind") == "deadline"):
+            try:
+                due = _now(it["date"]) if it.get("date") else None
+            except ValueError:
+                due = None
+            if due and now <= due <= now + timedelta(hours=48):
+                why = "due within 48h"
+        if it.get("priority") == "now":
+            why = why or "needs you now"
+        if not why:
+            continue
+        if pinged.get(it["id"]) == it.get("sig"):
+            continue  # already pinged and nothing changed
+        urgent = it.get("status") in ("interviewing", "offer")
+        if quiet and not urgent:
+            continue
+        pings.append({"id": it["id"], "area": it.get("area"), "title": it.get("title"), "org": it.get("org"),
+                      "date": it.get("date"), "next_action": it.get("next_action"), "url": it.get("url"), "why": why})
+    brief_due = (not quiet and local.hour >= cfg.get("brief_hour", 8)
+                 and b["meta"].get("last_brief_date") != local.date().isoformat())
+    return {"quiet_hours": quiet, "pings": sorted(pings, key=lambda p: p.get("date") or "9"),
+            "brief_due": brief_due, "local_time": local.isoformat(timespec="minutes")}
+
+
+def done_check(b, cfg, now, pinged_ids=()):
+    if b["meta"].get("gmail_after_pending"):
+        b["meta"]["gmail_after"] = b["meta"].pop("gmail_after_pending")
+    for i in pinged_ids:
+        if i in b["items"]:
+            b["meta"].setdefault("pinged", {})[i] = b["items"][i].get("sig")
+    b["meta"]["last_check_at"] = _iso(now)
+
+
+# ---------- views ----------
+
+def view(b, show_all=False):
+    rows = []
+    for it in sorted(b["items"].values(), key=lambda i: (i.get("area") or "", i.get("date") or "9")):
+        if not show_all and (it.get("status") in DONE or it.get("handled_at")):
+            continue
+        rows.append(" | ".join([it["id"], it.get("area") or "-", it.get("status") or "-",
+                                (it.get("date") or "-")[:16], (it.get("org") or "") + ": " + (it.get("title") or ""),
+                                it.get("next_action") or "", "project=" + (it.get("project") or "-")]))
+    return rows
+
+
+def save_steps(b, steps, now, cfg):
+    """steps.json: {"projects": [{id, title, area, summary, next_step, item_ids}], "headline": "..."}"""
+    b["projects"] = {}
+    for p in steps.get("projects", []):
+        pid = p.get("id") or _slug(p.get("title"))
+        b["projects"][pid] = dict(p, id=pid, updated_at=_iso(now))
+        for iid in p.get("item_ids", []):
+            if iid in b["items"]:
+                b["items"][iid]["project"] = pid
+    b["meta"]["headline"] = steps.get("headline")
+    b["meta"]["last_brief_date"] = now.astimezone(_tz(cfg)).date().isoformat()
+
+
+def render_html(b):
+    def esc(s):
+        return html.escape(str(s or ""))
+    parts = [f"<h1>MBA Life Board</h1><p>{esc(b['meta'].get('headline'))}</p>"]
+    for p in b.get("projects", {}).values():
+        parts.append(f"<section><h2>{esc(p.get('title'))} <small>{esc(p.get('area'))}</small></h2>"
+                     f"<p>{esc(p.get('summary'))}</p><p><b>Next step:</b> {esc(p.get('next_step'))}</p></section>")
+    parts.append("<h2>Open items</h2><table><tr><th>Area</th><th>Item</th><th>Status</th><th>Date</th><th>Next</th></tr>")
+    for it in sorted(b["items"].values(), key=lambda i: i.get("date") or "9"):
+        if it.get("status") in DONE:
+            continue
+        link = f"<a href='{esc(it.get('url'))}'>{esc(it.get('title'))}</a>" if it.get("url") else esc(it.get("title"))
+        parts.append(f"<tr><td>{esc(it.get('area'))}</td><td>{esc(it.get('org'))} {link}</td><td>{esc(it.get('status'))}</td>"
+                     f"<td>{esc((it.get('date') or '')[:16])}</td><td>{esc(it.get('next_action'))}</td></tr>")
+    parts.append("</table>")
+    style = ("body{font:15px system-ui;max-width:900px;margin:24px auto;padding:0 16px;color:#222;background:#fff}"
+             "table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left}"
+             "section{border:1px solid #ddd;border-radius:8px;padding:8px 14px;margin:10px 0}"
+             "@media (prefers-color-scheme: dark){body{background:#151515;color:#eee}td,th,section{border-color:#333}a{color:#8bf}}")
+    return f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>MBA Life Board</title><style>{style}</style>" + "".join(parts)
+
+
+# ---------- the private board page ----------
+
+PAGE_TEMPLATE = Path(__file__).resolve().parent.parent / "page" / "board-page.html"
+PAGE_FIELDS = ("id", "type", "area", "status", "title", "org", "date", "next_action", "url", "project", "snooze_until")
+PAGE_MAX_ITEMS = 400
+
+
+def snapshot(b, cfg, now):
+    """The one document the page shows: open items, projects, headline. No email text."""
+    items = []
+    for it in sorted(b["items"].values(), key=lambda i: i.get("date") or "9"):
+        if it.get("status") in DONE or it.get("handled_at"):
+            continue
+        row = {k: it.get(k) for k in PAGE_FIELDS if it.get(k) not in (None, "")}
+        if not str(row.get("url", "")).startswith("https://"):
+            row.pop("url", None)
+        items.append(row)
+    order = {"recruiting": 0, "academic": 1, "social": 2}
+    projects = [{k: p.get(k) for k in ("id", "title", "area", "summary", "next_step") if p.get(k)}
+                for p in sorted(b.get("projects", {}).values(), key=lambda p: order.get(p.get("area"), 3))]
+    return {"updated_at": _iso(now), "timezone": cfg.get("timezone"), "headline": b["meta"].get("headline") or "",
+            "projects": projects, "items": items[:PAGE_MAX_ITEMS]}
+
+
+def render_page(snap, template=None):
+    t = Path(template or PAGE_TEMPLATE).read_text()
+    data = json.dumps(snap, ensure_ascii=False).replace("<", "\\u003c")
+    return t.replace("__SNAPSHOT__", data, 1)
+
+
+EDIT_STATUS = {  # page button -> status per item type
+    "done": {"task": "done", "assignment": "done", "event": "attended", "job": "dropped"},
+    "drop": {"task": "dismissed", "assignment": "done", "event": "skipped", "job": "dropped"},
+}
+EDIT_ACTIONS = {"snooze", *EDIT_STATUS}
+
+
+def apply_edits(b, edits, now):
+    """edits: ArtifactData list rows ({doc_id|id, data:{item_id, action, until}}) or bare dicts.
+    Returns what was applied and the edit doc ids to delete from the page."""
+    applied, skipped, delete = [], [], []
+    for e in edits:
+        doc_id = e.get("doc_id") or e.get("id")
+        d = e.get("data") if isinstance(e.get("data"), dict) else e
+        iid, action = d.get("item_id"), d.get("action")
+        if doc_id:
+            delete.append({"doc_id": doc_id, "version": e.get("version")})
+        it = b["items"].get(iid)
+        if not it or action not in EDIT_ACTIONS:
+            skipped.append(iid)
+            continue
+        if action == "snooze":
+            try:
+                until = _iso(_now(d["until"]))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                skipped.append(iid)
+                continue
+            it["snooze_until"] = until
+        else:
+            to = EDIT_STATUS[action].get(it.get("type"), "done")
+            it.setdefault("history", []).append({"at": _iso(now), "from": it.get("status"), "to": to, "by": "user"})
+            it["status"] = to
+        it["sig"], it["updated_at"] = _sig(it), _iso(now)
+        applied.append(iid)
+    return {"applied": applied, "skipped": [s for s in skipped if s], "delete": delete}
+
+
+# ---------- CLI ----------
+
+def _flag(args, name, default=None):
+    if name in args:
+        i = args.index(name)
+        v = args[i + 1]
+        del args[i:i + 2]
+        return v
+    return default
+
+
+def main(argv):
+    args = list(argv)
+    now = _now(_flag(args, "--now"))
+    if len(args) < 2:
+        print(__doc__)
+        return 2
+    cmd, d = args[0], args[1]
+    if cmd == "init":
+        print(json.dumps(init(d)))
+        return 0
+    b, cfg = load(d), config(d)
+    out = None
+    if cmd == "state":
+        m = b["meta"]
+        out = {"gmail_after": m.get("gmail_after"), "last_check_at": m.get("last_check_at"),
+               "last_brief_date": m.get("last_brief_date"), "calendars": cfg.get("calendars"),
+               "job_sheet_id": cfg.get("job_sheet_id"), "page_url": cfg.get("page_url") or None,
+               "page_version": m.get("page_version"), "open_items": sum(1 for i in b["items"].values() if i.get("status") not in DONE)}
+    elif cmd == "ingest":
+        src, path = args[2], args[3]
+        source = _flag(args, "--source", "personal")
+        if src == "gmail":
+            out = ingest_gmail(b, json.load(open(path)), now)
+        elif src == "calendar":
+            data = json.load(open(path))
+            out = ingest_calendar(b, data.get("events", data) if isinstance(data, dict) else data, source, cfg, now)
+        elif src == "jobs":
+            out = ingest_jobs(b, list(csv.DictReader(open(path, encoding="utf-8-sig"))), cfg, now)
+        elif src == "canvas":
+            data = json.load(open(path))
+            out = ingest_canvas(b, data.get("rows", data) if isinstance(data, dict) else data, now)
+        else:
+            print(__doc__)
+            return 2
+        save(d, b)
+    elif cmd == "triage":
+        out = triage(b, cfg, now)
+    elif cmd == "done-check":
+        done_check(b, cfg, now, [a for a in args[2:]])
+        save(d, b)
+        out = {"ok": True, "gmail_after": b["meta"].get("gmail_after")}
+    elif cmd == "view":
+        print("\n".join(view(b, "--all" in args)))
+        return 0
+    elif cmd == "steps":
+        save_steps(b, json.load(open(args[2])), now, cfg)
+        save(d, b)
+        (Path(d) / "board.html").write_text(render_html(b))
+        out = {"ok": True, "projects": len(b["projects"])}
+    elif cmd == "update":
+        iid = args[2]
+        if iid not in b["items"]:
+            raise SystemExit(f"No item {iid}")
+        it = b["items"][iid]
+        for kv in args[3:]:
+            k, v = kv.split("=", 1)
+            if k == "status":
+                it.setdefault("history", []).append({"at": _iso(now), "from": it.get("status"), "to": v, "by": "user"})
+            it[k] = v or None
+        it["sig"], it["updated_at"] = _sig(it), _iso(now)
+        save(d, b)
+        out = {"ok": True, "id": iid, "status": it.get("status")}
+    elif cmd == "html":
+        (Path(d) / "board.html").write_text(render_html(b))
+        out = {"ok": True, "path": str(Path(d) / "board.html")}
+    elif cmd == "snapshot":
+        (Path(d) / "tmp").mkdir(exist_ok=True)
+        snap = snapshot(b, cfg, now)
+        path = Path(d) / "tmp" / "snapshot.json"
+        path.write_text(json.dumps(snap, ensure_ascii=False))
+        out = {"ok": True, "path": str(path), "bytes": path.stat().st_size, "items": len(snap["items"])}
+    elif cmd == "page":
+        path = Path(d) / "board-page.html"
+        path.write_text(render_page(snapshot(b, cfg, now)))
+        out = {"ok": True, "path": str(path), "page_url": cfg.get("page_url") or None}
+    elif cmd == "synced":
+        b["meta"]["page_version"] = int(args[2])
+        b["meta"]["page_synced_at"] = _iso(now)
+        save(d, b)
+        out = {"ok": True, "page_version": b["meta"]["page_version"]}
+    elif cmd == "set":
+        cfg_path = Path(d) / "config.json"
+        raw = json.loads(cfg_path.read_text())
+        for kv in args[2:]:
+            k, v = kv.split("=", 1)
+            if k not in DEFAULT_CONFIG or isinstance(DEFAULT_CONFIG[k], (dict, list)):
+                raise SystemExit(f"Can't set {k} here; edit config.json")
+            if k == "page_url" and v and not v.startswith("https://claude.ai/"):
+                raise SystemExit("page_url must be a claude.ai link")
+            raw[k] = int(v) if isinstance(DEFAULT_CONFIG[k], int) else v
+        cfg_path.write_text(json.dumps(raw, indent=1))
+        out = {"ok": True}
+    elif cmd == "apply-edits":
+        data = json.load(open(args[2]))
+        rows = data.get("documents", data.get("docs", data)) if isinstance(data, dict) else data
+        out = apply_edits(b, rows, now)
+        save(d, b)
+    else:
+        print(__doc__)
+        return 2
+    print(json.dumps(out, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
