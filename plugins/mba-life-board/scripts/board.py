@@ -9,7 +9,7 @@ ping. `view` prints a compact one-line-per-item summary for the daily next steps
   board.py init   <dir>                          create <dir>/board.json and config.json
   board.py state  <dir>                          cursors the check needs (gmail_after, ...)
   board.py ingest <dir> gmail    <signals.json>  signals the model pulled from Gmail
-  board.py ingest <dir> calendar <events.json> --source personal|partiful|campusgroups|canvas
+  board.py ingest <dir> calendar <events.json> --source personal|partiful|campusgroups|canvas (or any extra calendar name, e.g. school)
   board.py ingest <dir> jobs     <sheet.csv>     the job tracker sheet exported as CSV
   board.py ingest <dir> canvas   <rows.json>     CourseWorks add-on rows (submission status)
   board.py triage <dir> [--now ISO]              pings due now + whether the daily brief is due
@@ -72,7 +72,8 @@ INTERVIEW = re.compile(r"interview|\bscreen\b|1st round|first round|superday|rec
 
 def _now(s=None):
     if s:
-        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)  # all-day dates carry no offset
     return datetime.now(timezone.utc)
 
 
@@ -177,6 +178,21 @@ def _slug(s, n=40):
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-")[:n].strip("-") or "x"
 
 
+def _event_id(b, prefix, raw, title):
+    """Stable item id for a calendar event. Imported calendars (school, CampusGroups, Gmail-made
+    events) use long ids that share a 40-character prefix, so a plain slug collides and every event
+    overwrites the last. Long ids get a hash suffix; an item already stored under the old short id
+    for this same event keeps it."""
+    raw = raw or title
+    full = re.sub(r"[^a-z0-9]+", "-", (raw or "").lower()).strip("-")
+    if len(full) <= 40:
+        return prefix + _slug(raw)
+    old = prefix + _slug(raw)
+    if (b.get("items") or {}).get(old, {}).get("source_id") == raw:
+        return old
+    return prefix + full[:31].strip("-") + "-" + hashlib.sha1(raw.encode()).hexdigest()[:8]
+
+
 # ---------- sources ----------
 
 def ingest_gmail(b, signals, now):
@@ -238,6 +254,43 @@ def _event_time(e, key):
     return v.get("dateTime") or (v.get("date") and v["date"] + "T00:00:00"), "date" in v and "dateTime" not in v
 
 
+EXAM = re.compile(r"\bexam\b", re.I)
+_SECTION = re.compile(r"\s*\([^()]*_[^()]*\)\s*$")  # "(ACCTB6001_003_2026_3 - Financial Accounting)"
+
+
+def _norm(s, title=False):
+    s = _SECTION.sub("", s or "") if title else (s or "")
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def _from_addon(it):
+    return it.get("source") == "canvas" and it.get("id") == "canvas-a" + str(it.get("source_id"))
+
+
+def _canvas_twin(b, title, org, date, addon):
+    """The same CourseWorks item from the other source (add-on if `addon`, else calendar feed), if any.
+
+    The calendar feed and the add-on name the same assignment differently, so match on
+    title, course and a due time within 36 hours."""
+    try:
+        due = _now(date)
+    except (TypeError, ValueError, AttributeError):
+        return None
+    for it in b["items"].values():
+        if not str(it.get("id", "")).startswith("canvas-") or _from_addon(it) != addon:
+            continue
+        if _norm(it.get("title"), True) != _norm(title, True):
+            continue
+        if org and it.get("org") and _norm(org) != _norm(it["org"]):
+            continue
+        try:
+            if abs(_now(it["date"]) - due) <= timedelta(hours=36):
+                return it
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return None
+
+
 DELIVERABLE = re.compile(r"quiz|problem set|homework|survey|assignment|paper|case|exam|project|memo|deliverable", re.I)
 NOT_DELIVERABLE = re.compile(r"^session \d|review session|student hours|office hours|reading", re.I)
 
@@ -256,7 +309,7 @@ def ingest_calendar(b, events, source, cfg, now, horizon_days=21):
         if not start:
             continue
         try:
-            st = _now(start if ("+" in start[10:] or start.endswith("Z")) else start + "+00:00")
+            st = _now(start)  # any UTC offset, east or west; all-day dates count as UTC
         except ValueError:
             continue
         if st > until or st < now - timedelta(days=1):
@@ -265,30 +318,35 @@ def ingest_calendar(b, events, source, cfg, now, horizon_days=21):
                "source": source if source != "personal" else "calendar", "source_id": e.get("id"),
                "date_kind": "start", "type": "event", "priority": "digest"}
         if source == "partiful":
-            new.update(id="pf-" + _slug(e.get("id") or title), area="social", status="registered")
+            new.update(id=_event_id(b, "pf-", e.get("id"), title), area="social", status="registered")
         elif source == "campusgroups":
             if suggested >= 5 or not any(w in title.lower() for w in wanted):
                 continue
             suggested += 1
-            new.update(id="cgs-" + _slug(e.get("id") or title), area="social", status="suggested")
+            new.update(id=_event_id(b, "cgs-", e.get("id"), title), area="social", status="suggested")
         elif source == "canvas":
             clean = re.sub(r"\s*\[[^\]]*\]\s*$", "", title)
             if NOT_DELIVERABLE.search(clean) or not DELIVERABLE.search(clean):
                 continue
             course = re.search(r"\[([^\]]+)\]\s*$", title)
-            is_exam = bool(re.search(r"\bexam\b", clean, re.I))
+            is_exam = bool(EXAM.search(clean))
             new.update(id="canvas-" + hashlib.sha1((e.get("id") or title).encode()).hexdigest()[:12],
                        title=clean, org=course.group(1) if course else None, area="academic",
                        type="event" if is_exam else "assignment", status="registered" if is_exam else "upcoming",
                        date_kind="start" if is_exam else "due")
-        else:  # personal: one-off events only; interviews move the job
+            if all_day and not is_exam:  # "due on the 8th" means the end of that day, local time
+                due = datetime.fromisoformat(start[:10] + "T23:59:00").replace(tzinfo=_tz(cfg))
+                new["date"] = new["end"] = due.astimezone(timezone.utc).isoformat()
+            if _canvas_twin(b, clean, new.get("org"), new["date"], addon=True):
+                continue  # the add-on already tracks this one, with submission status
+        else:  # personal and any extra calendar (e.g. school): one-off events only; interviews move the job
             if e.get("recurringEventId"):
                 continue
             if INTERVIEW.search(title + " " + (e.get("description") or "")):
-                new.update(id="cal-" + _slug(e.get("id") or title), area="recruiting", status="registered",
+                new.update(id=_event_id(b, "cal-", e.get("id"), title), area="recruiting", status="registered",
                            priority="now", next_action=f"Interview: {title}")
             else:
-                new.update(id="cal-" + _slug(e.get("id") or title), area="other", status="registered")
+                new.update(id=_event_id(b, "cal-", e.get("id"), title), area="other", status="registered")
         what, item = upsert(b, new, now, note=f"calendar:{source}")
         if what:
             out.append({"change": what, "id": item["id"], "title": item["title"], "date": item.get("date"),
@@ -335,15 +393,38 @@ def ingest_canvas(b, rows, now):
     for r in rows:
         if not r.get("due_at"):
             continue
-        new = {"id": f"canvas-a{r['assignment_id']}", "title": r.get("name"), "org": r.get("course"),
-               "area": "academic", "type": "assignment", "date": r["due_at"], "date_kind": "due",
+        name = r.get("name") or ""
+        if NOT_DELIVERABLE.search(name) and not r.get("missing"):
+            continue  # pre-class reading and review sessions: nothing to hand in
+        is_exam = bool(EXAM.search(name))
+        new = {"id": f"canvas-a{r['assignment_id']}", "title": name, "org": r.get("course"),
+               "area": "academic", "type": "event" if is_exam else "assignment", "date": r["due_at"],
+               "date_kind": "start" if is_exam else "due",
                "url": r.get("html_url"), "source": "canvas", "source_id": str(r["assignment_id"]),
-               "status": "submitted" if r.get("submitted") else "upcoming", "priority": "digest"}
-        overdue = not r.get("submitted") and _now(r["due_at"]) < now
+               "status": "registered" if is_exam else ("submitted" if r.get("submitted") else "upcoming"),
+               "priority": "digest"}
+        overdue = not is_exam and not r.get("submitted") and _now(r["due_at"]) < now
         if overdue:
             new.update(needs_me=True, priority="now",
                        next_action="CourseWorks marks this missing." if r.get("missing") else "Past due and not submitted.")
+        twin = None if new["id"] in b["items"] else _canvas_twin(b, name, new["org"], new["date"], addon=False)
+        if twin:  # the calendar feed's copy of the same assignment: keep what the student did to it
+            for k in ("snooze_until", "handled_at", "notes", "project"):
+                if twin.get(k):
+                    new[k] = twin[k]
+            if twin.get("status") == "done" and new["status"] == "upcoming":
+                new["status"] = "done"
         what, item = upsert(b, new, now, note="courseworks")
+        if twin:
+            del b["items"][twin["id"]]
+            for p in b.get("projects", {}).values():
+                if twin["id"] in p.get("item_ids", []):
+                    p["item_ids"] = [item["id"] if i == twin["id"] else i for i in p["item_ids"]]
+            pinged = b["meta"].setdefault("pinged", {})
+            if pinged.pop(twin["id"], None) and not overdue:
+                pinged[item["id"]] = item.get("sig")  # already told the student about it
+            if item.get("status") in ("upcoming", "registered") and not overdue:
+                what = "merged"
         if what:
             out.append({"change": what, "id": item["id"], "title": item["title"], "status": item["status"],
                         "ping": overdue})

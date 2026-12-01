@@ -56,6 +56,62 @@ class BoardTest(unittest.TestCase):
         out = board.ingest_calendar(self.b, ev, "canvas", self.cfg, NOW)
         self.assertEqual([o["title"] for o in out], ["Problem Set 4"])
 
+    def test_calendar_times_west_of_utc_are_kept(self):
+        ev = [{"id": "p1", "summary": "Sunday Roast | Partiful", "start": {"dateTime": "2026-12-06T12:30:00-05:00"}},
+              {"id": "p2", "summary": "Dinner | Partiful", "start": {"dateTime": "2026-12-06T19:00:00+01:00"}}]
+        out = board.ingest_calendar(self.b, ev, "partiful", self.cfg, NOW)
+        self.assertEqual(len(out), 2)
+
+    def test_extra_calendar_is_read_like_the_personal_one(self):
+        ev = [{"id": "s1", "summary": "Lara // Darwie", "start": {"dateTime": "2026-11-30T17:00:00-05:00"}},
+              {"id": "s2_x", "summary": "Weekly practice", "recurringEventId": "s2",
+               "start": {"dateTime": "2026-11-30T11:00:00-05:00"}}]
+        out = board.ingest_calendar(self.b, ev, "school", self.cfg, NOW)
+        self.assertEqual([o["title"] for o in out], ["Lara // Darwie"])
+        self.assertEqual(self.b["items"][out[0]["id"]]["source"], "school")
+
+    def test_all_day_due_date_means_end_of_day_and_triage_survives(self):
+        ev = [{"id": "c1", "summary": "Problem Set 9 [Financial Accounting]", "start": {"date": "2026-12-01"}}]
+        out = board.ingest_calendar(self.b, ev, "canvas", self.cfg, NOW)
+        self.assertEqual(out[0]["date"], "2026-12-02T04:59:00+00:00")  # 11:59pm New York
+        self.assertEqual([p["title"] for p in board.triage(self.b, self.cfg, NOW)["pings"]], ["Problem Set 9"])
+        board.upsert(self.b, {"id": "task-allday", "type": "task", "status": "open", "title": "Old all-day item",
+                              "date": "2026-12-01T00:00:00"}, NOW)  # boards saved before this fix
+        board.triage(self.b, self.cfg, NOW)
+
+    def test_addon_row_replaces_calendar_copy_and_keeps_user_state(self):
+        ev = [{"id": "c1", "summary": "Problem Set 8 (ACCTB6001_003_2026_3 - Financial Accounting) [Financial Accounting  (S) FA2026]",
+               "start": {"dateTime": "2026-12-01T15:50:00Z"}}]
+        cal = board.ingest_calendar(self.b, ev, "canvas", self.cfg, NOW)[0]["id"]
+        self.b["items"][cal]["snooze_until"] = "2026-12-01T00:00:00Z"
+        board.save_steps(self.b, {"projects": [{"id": "acct", "title": "Accounting", "item_ids": [cal]}]}, NOW, self.cfg)
+        board.done_check(self.b, self.cfg, NOW, [cal])
+        rows = [{"assignment_id": 77, "name": "Problem Set 8", "course": "Financial Accounting (S) FA2026",
+                 "due_at": "2026-12-01T15:50:00Z", "submitted": False, "missing": False},
+                {"assignment_id": 78, "name": "BA10: Required preclass reading and preparation", "course": "BA",
+                 "due_at": "2026-11-24T21:10:00Z", "submitted": False, "missing": False},
+                {"assignment_id": 79, "name": "Buckeye II", "course": "Corporate Finance",
+                 "due_at": "2026-12-02T14:00:00Z", "submitted": False, "missing": False}]
+        out = board.ingest_canvas(self.b, rows, NOW)
+        self.assertEqual([(o["id"], o["change"]) for o in out], [("canvas-a77", "merged"), ("canvas-a79", "new")])
+        self.assertNotIn(cal, self.b["items"])
+        it = self.b["items"]["canvas-a77"]
+        self.assertEqual((it["snooze_until"], it["project"]), ("2026-12-01T00:00:00Z", "acct"))
+        self.assertEqual(self.b["projects"]["acct"]["item_ids"], ["canvas-a77"])
+        self.assertIn("canvas-a77", self.b["meta"]["pinged"])
+        # the next calendar check does not bring the copy back, and the add-on stays quiet
+        self.assertEqual(board.ingest_calendar(self.b, ev, "canvas", self.cfg, NOW), [])
+        self.assertEqual(board.ingest_canvas(self.b, rows, NOW), [])
+        rows[0]["submitted"] = True
+        self.assertEqual(board.ingest_canvas(self.b, rows, NOW)[0]["status"], "submitted")
+
+    def test_addon_flags_missing_work(self):
+        rows = [{"assignment_id": 5, "name": "BA6: Overfitting concept check quiz", "course": "BA",
+                 "due_at": "2026-11-19T21:10:00Z", "submitted": False, "missing": True}]
+        out = board.ingest_canvas(self.b, rows, NOW)
+        self.assertTrue(out[0]["ping"])
+        self.assertEqual(self.b["items"]["canvas-a5"]["next_action"], "CourseWorks marks this missing.")
+
     def test_jobs_sheet_new_roles_once_and_focus_pings(self):
         rows = [{"Link": "https://jobs/1", "Status": "Open", "Company": "Notion", "Job Title": "Product Manager, MBA"},
                 {"Link": "https://jobs/2", "Status": "Open", "Company": "Notion", "Job Title": "Software Engineer"}]
@@ -173,3 +229,15 @@ class CourseWorksServerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_long_calendar_ids_do_not_collide(tmp_path):
+    import board, json
+    from datetime import datetime, timezone
+    b = {"items": {}, "projects": {}, "meta": {}}
+    now = datetime(2026, 11, 30, 18, tzinfo=timezone.utc)
+    pre = "_60q30c1g60o30e1i60o4ac1g60rj8gpl88rj2c1h84s34h9g60s30c1g60o30c1g"
+    evs = [{"id": pre + "aaa", "summary": "One", "start": {"dateTime": "2026-12-01T10:00:00-05:00"}},
+           {"id": pre + "bbb", "summary": "Two", "start": {"dateTime": "2026-12-02T10:00:00-05:00"}}]
+    board.ingest_calendar(b, evs, "school", {}, now)
+    assert len([i for i in b["items"] if i.startswith("cal-")]) == 2
