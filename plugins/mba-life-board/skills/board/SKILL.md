@@ -14,7 +14,7 @@ Board folder: `mba-board/` in the working folder (`$B`). Scripts: `${CLAUDE_PLUG
 - **"Show my board"**: give the link from `board.py state $B` → `page_url`. With no page, `board.py html $B` writes `mba-board/board.html`; offer to open it.
 - **"Make my board page"** (no page yet, or it was deleted): do step 8 of `/mba-life-board:setup`.
 - **"Check now"**: run `/mba-life-board:check`.
-- **"Connect CourseWorks" / "connect my Canvas"**: do step 4 of `/mba-life-board:setup` (ask, the one Terminal line, then test the connection).
+- **"Connect CourseWorks" / "connect my Canvas"**: do step 4 of `/mba-life-board:setup` (ask, the one line for their Mac or Windows laptop, then test the connection).
 - **"Pause" / "resume"**: pause or resume the checks with the scheduling tools if you created them (delete the pending in-chat check, or pause the recurring tasks); otherwise tell the user where to pause the task. The board stops updating while paused.
 - **"Add my calendars"**: do the "Feeds that are missing" part of step 3 of `/mba-life-board:setup`.
 

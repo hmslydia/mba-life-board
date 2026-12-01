@@ -40,3 +40,7 @@ Tests: `python3 -m unittest discover -s tests`
 - Setup shows connect cards for Gmail and Google Calendar in the chat instead of sending the student to a settings menu.
 - Setup names any missing calendar feed (CourseWorks, CampusGroups, Partiful), says what it adds, and gives the steps.
 - Setup creates the schedule itself. In a cloud chat with no folder on the student's computer, checks are scheduled back into the same conversation, one at a time.
+
+## Changes in 0.3.1
+- CourseWorks setup works on Windows: a one-line PowerShell command saves the token (hidden while pasted). Setup detects Mac or Windows itself and only asks when the laptop can't be reached. It comes with a one-click Python install from the Microsoft Store when needed. Not yet tested on a Windows laptop.
+- Calendar events from imported calendars with long ids no longer overwrite each other.

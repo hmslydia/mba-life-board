@@ -22,16 +22,22 @@ Goal: working in a few minutes with no terminal. Ask at most one question at a t
    - **Calendars that match no slot.** Never drop one silently. List them by name and ask once: "I also see <names>. Should the board read any of these?" (a school or Outlook calendar often holds coffee chats and calls). Add each one the user wants under a short lowercase name of its own, e.g. `"school": "<calendar id>"`; the check reads every calendar in `calendars`.
 4. **CourseWorks submission status (optional, needs the laptop).** Ask right here, before the job tracker: "Do you want the board to know whether each assignment is submitted? It takes about two minutes on your laptop." If no, go on; the Canvas calendar still gives due dates. If yes:
    - Tell them: in CourseWorks open Account, then Settings, then New Access Token, name it "MBA Life Board", leave the expiry blank, and copy the token. It is shown only once.
-   - Give them this one line to paste into Terminal on the laptop (do not send them to find a script; the plugin's folder is not on their path):
-     ```
-     mkdir -p -m 700 ~/.config/mba-life-board && read -s "tok?Paste your CourseWorks token, then press Return: " && (umask 077; printf '%s' "$tok" > ~/.config/mba-life-board/canvas-token) && unset tok && echo && echo Saved
-     ```
-     Say that nothing shows while they paste the token, on purpose, and that the token must never be pasted in chat. You cannot run this for them: the token would have to pass through the chat.
+   - Work out the laptop's system yourself; do not ask. If a device-info tool is available (it may be listed as `get_device_info`, with a prefix), call it: `platform` `darwin` is a Mac, `win32` is Windows. If this session runs on the laptop itself, your environment's platform says the same. Ask "Is your laptop a Mac or Windows?" only when neither is available (for example, the student is on their phone and the laptop is off). Give only that laptop's one line (do not send them to find a script; the plugin's folder is not on their path).
+     - **Mac:** paste into Terminal:
+       ```
+       mkdir -p -m 700 ~/.config/mba-life-board && read -s "tok?Paste your CourseWorks token, then press Return: " && (umask 077; printf '%s' "$tok" > ~/.config/mba-life-board/canvas-token) && unset tok && echo && echo Saved
+       ```
+     - **Windows:** first, if they have never installed Python, have them open the Microsoft Store, search "Python", and install the newest Python 3 (one click, no settings; the Store version is the one that provides the `python3` command the add-on starts with), then quit and reopen the Claude desktop app. Then open the Start menu, type "PowerShell", open Windows PowerShell, and paste:
+       ```
+       $d="$HOME\.config\mba-life-board"; New-Item -ItemType Directory -Force $d | Out-Null; $s=Read-Host "Paste your CourseWorks token, then press Enter" -AsSecureString; [IO.File]::WriteAllText("$d\canvas-token",[Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)).Trim()); Remove-Variable s; "Saved"
+       ```
+       In PowerShell they paste with right-click or Ctrl+V; the token shows as stars.
+     Say that the token is hidden while they paste it, on purpose, and that the token must never be pasted in chat. You cannot run this for them: the token would have to pass through the chat.
    - When they say it's saved, **test it**: call the `courseworks_assignments` tool (it may be listed with a prefix) with `days_back` 14, `days_ahead` 30, and tell them the result before moving on:
      - It returns rows: "CourseWorks is connected." Mention anything it marks missing.
      - "isn't connected yet": the file was not saved; have them run the line again.
-     - HTTP 401: the saved text is not a valid token, most often because the Terminal line was still on the clipboard when the prompt appeared. Have them copy the token again (or make a new one) and rerun the line with the up arrow. If a fresh token still fails, say the school may restrict personal tokens and go on without the add-on.
-     - The tool is not there at all: the add-on runs on the laptop, so ask them to open this chat in the Claude desktop app on that laptop.
+     - HTTP 401: the saved text is not a valid token, most often because the Terminal line was still on the clipboard when the prompt appeared. Have them copy the token again (or make a new one) and rerun the line (up arrow, then Return or Enter). If a fresh token still fails, say the school may restrict personal tokens and go on without the add-on.
+     - The tool is not there at all: the add-on runs on the laptop, so ask them to open this chat in the Claude desktop app on that laptop. On Windows, also check Python: in PowerShell `python3 --version` should print a version. If it opens the Microsoft Store or prints nothing, install Python from the Store, reopen the Claude desktop app, and test again.
    - Only offer this to the board's owner for personal use: rolling it out to classmates needs Canvas OAuth approved by the school.
 5. **Job tracker (optional).** Ask: "Do you use a job tracker Google Sheet? Paste its link, or say skip." Save the id in `job_sheet_id`. Ask which roles should ping them right away (e.g. "product, strategy") and save as `job_focus.ping`.
 6. **Time zone and quiet hours.** Default America/New_York, quiet 11pm to 7am, brief at 8am. Change only if the user says so.
