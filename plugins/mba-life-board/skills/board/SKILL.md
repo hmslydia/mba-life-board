@@ -1,9 +1,11 @@
 ---
 name: board
-description: Answer questions about the MBA Life Board and act on chat replies to its pings - "what's on this week", "what's loose", "applied", "done", "snooze till Fri", "draft a reply", "add to calendar", "show my board". Use whenever the user talks about their board items, deadlines, applications or events.
+description: Answer questions about the MBA Life Board and act on chat replies to its pings - "what's on this week", "what's loose", "applied", "done", "snooze till Fri", "draft a reply", "add to calendar", "show my board". Use whenever the user talks about their board items, deadlines, applications or events. If there is no board yet, run the setup skill instead.
 ---
 
 # Using the board in chat
+
+**No board yet?** If `board.py state $B` says there is no board, don't answer from nothing: offer setup in one line ("Your board isn't set up yet. Want to do it now? About 10 minutes.") and run `/mba-life-board:setup` on yes.
 
 Board folder: `mba-board/` in the working folder (`$B`). Scripts: `${CLAUDE_PLUGIN_ROOT}/scripts/board.py`.
 

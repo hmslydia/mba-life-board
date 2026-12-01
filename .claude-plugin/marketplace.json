@@ -8,7 +8,7 @@
       "name": "mba-life-board",
       "source": "./plugins/mba-life-board",
       "description": "One board for MBA life from Gmail, Calendar, CourseWorks and the job tracker, with a daily next step per project.",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "category": "productivity"
     }
   ],

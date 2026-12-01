@@ -1,9 +1,11 @@
 ---
 name: setup
-description: Set up the MBA Life Board for a new user - create the board folder, find their calendars and job tracker sheet through the connectors they already have, and schedule the check. Use when the user installs the plugin or says "set up my board".
+description: Set up the MBA Life Board for a new user - create the board folder, find their calendars and job tracker sheet through the connectors they already have, and schedule the check. Use when the user says "set up my board", "get started", "set this up", or opens a task in an MBA Board project with a greeting or "what do I do" and there is no mba-board/board.json yet - including the new-project starter buttons such as "Make a plan" or "Use my tools".
 ---
 
 # Set up the MBA Life Board
+
+If this started from a greeting or a starter button rather than "set up my board", first say in one line: "Looks like your MBA Life Board isn't set up yet. It takes about 10 minutes. Want to start?" and begin on yes. If `mba-board/board.json` already exists, don't run setup again: answer with the board skill instead.
 
 Goal: working in a few minutes with no terminal. Ask at most one question at a time, and say exactly what to tap.
 
