@@ -32,23 +32,17 @@ This is how the board learns your due dates. Do the same with your Partiful or C
 
 1. Open the Claude desktop app and go to **Cowork**.
 2. In the sidebar, open **Projects**, make a new project called **MBA Board**, and choose **Start from scratch**. You don't need to make a folder.
-3. Start a task in that project and type:
+3. Start a task in that project, paste this exactly (with the slash), and press Enter:
    ```
-   set up my board
+   /mba-life-board:setup
    ```
+   As you type the slash, Claude shows a menu; you can also pick **mba-life-board:setup** from it.
 
-Claude finds your calendars, asks for your job tracker sheet if you have one, and asks which roles should ping you right away (for example product or strategy). You get your first brief and a link to your own board page. Pin that page so it's one tap away.
+Claude finds your calendars, asks for your job tracker sheet if you have one, asks which roles should ping you right away (for example product or strategy), and offers a calendar reminder after each check. It also schedules the checks for you: 8am, 1pm and 6pm on weekdays and 10am on weekends, unless you pick other times. The checks run even when your laptop is closed, and you can pause or change them under **Scheduled** in the sidebar.
+
+You get your first brief and a link to your own board page. Pin that page so it's one tap away.
 
 Always use the **MBA Board** project. A task started somewhere else can't see your board.
-
-## 5. Schedule the check
-
-In the same task, type:
-```
-schedule the board check at 8am, 1pm and 6pm on weekdays and 10am on weekends
-```
-
-Three or four checks a day keep the board fresh and use little of your plan. The checks run even when your laptop is closed. You'll find the schedule under **Scheduled** in the sidebar, where you can pause or change it.
 
 ## Using it
 
@@ -76,7 +70,7 @@ Your board is a file in your MBA Board project, and your board page is private t
 
 | You see | Do this |
 |---|---|
-| "No board" when a check runs | Make sure the scheduled check belongs to the MBA Board project, or say **set up my board** there |
+| "No board" when a check runs | Make sure the scheduled check belongs to the MBA Board project, or type **/mba-life-board:setup** there |
 | No due dates from classes | Do step 3, then say **check now** |
 | No morning brief | Check that Gmail and Calendar are still connected, and open **Scheduled** to see whether the 8am run happened |
 | Board page looks out of date | Check the "Updated" time at the top, then say **check now** |
