@@ -7,23 +7,44 @@ description: Set up the MBA Life Board for a new user - create the board folder,
 
 Goal: working in a few minutes with no terminal. Ask at most one question at a time, and say exactly what to tap.
 
-1. **Connectors.** The board needs Gmail and Google Calendar; Google Drive is optional (job tracker sheet). If one isn't connected, ask the user to connect it from Customize > Connectors and wait.
+1. **Connectors.** The board needs Gmail and Google Calendar; Google Drive is optional (job tracker sheet). For each required one that isn't connected, show its connect card right in the chat: search the connector registry for it and suggest it (`SearchMcpRegistry`, then `SuggestConnectors`, when those tools are available), one card at a time, Gmail first. Say one line with the card: "Tap Connect and approve Google's screen, then come back here." Wait for it, check that the connector now answers, then show the next card. Do not send the user to hunt through menus; mention Customize > Connectors only if no card can be shown. Offer the Google Drive card only when they say yes to the job tracker in step 5.
 2. **Board folder.** `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py init mba-board` in the folder this task runs in. This makes `mba-board/board.json` and `mba-board/config.json`.
 3. **Calendars.** Google Calendar `list_calendars`. Fill `calendars` in `mba-board/config.json`:
    - `personal`: the primary calendar.
    - `canvas`: a calendar whose name mentions Canvas or CourseWorks (the CourseWorks calendar feed the student subscribed to).
    - `partiful`, `campusgroups`: calendars with those names.
-   Leave a slot empty when nothing matches. If there's no Canvas calendar, tell the user once: "In CourseWorks, open Calendar, then Calendar Feed, copy the link, and in Google Calendar choose Other calendars, then From URL." It's optional.
-4. **Job tracker (optional).** Ask: "Do you use a job tracker Google Sheet? Paste its link, or say skip." Save the id in `job_sheet_id`. Ask which roles should ping them right away (e.g. "product, strategy") and save as `job_focus.ping`.
-5. **Time zone and quiet hours.** Default America/New_York, quiet 11pm to 7am, brief at 8am. Change only if the user says so.
-6. **Schedule.** Ask the user to create one scheduled task that runs `/mba-life-board:check` at 8am, 1pm and 6pm on weekdays and 10am on weekends, using the Haiku model if the scheduler offers a model choice. Three or four checks a day keeps the board fresh and stays well inside a Pro plan; hourly checks don't.
-7. **Board page.** Make the student's private board page, the place they look at their board on web or desktop:
+   Leave a slot empty when nothing matches.
+   - **Feeds that are missing.** These three are calendar links the student adds inside Google Calendar, not connectors, so no card can add them. Never skip a missing one silently: without them the board has no assignments, club events or parties. Say which are missing in one message, what each adds, and ask which they use; then give the steps for those, one at a time. All three need a computer (Google Calendar's phone app can't add a calendar by link), and Google refreshes them only every 12 to 24 hours.
+     - **CourseWorks (assignment due dates):** "In CourseWorks, open Calendar, then Calendar Feed, and copy the link. In Google Calendar choose Other calendars, the plus sign, then From URL, and paste it."
+     - **CampusGroups (club events):** "In CampusGroups, open Events, click Subscribe, and copy the link for your personal feed (your starred events and groups). Add it in Google Calendar the same way: Other calendars, plus, From URL."
+     - **Partiful (parties you're invited to):** "On a computer, open any Partiful event, click the calendar icon under the event details, choose Google Calendar, then Copy Link. Add it in Google Calendar: Other calendars, plus, From URL. The link is personal, so don't share it."
+     When they say one is added, run `list_calendars` again and fill its slot. If they'd rather do it later, go on and tell them they can say "add my calendars" any time.
+   - **Calendars that match no slot.** Never drop one silently. List them by name and ask once: "I also see <names>. Should the board read any of these?" (a school or Outlook calendar often holds coffee chats and calls). Add each one the user wants under a short lowercase name of its own, e.g. `"school": "<calendar id>"`; the check reads every calendar in `calendars`.
+4. **CourseWorks submission status (optional, needs the laptop).** Ask right here, before the job tracker: "Do you want the board to know whether each assignment is submitted? It takes about two minutes on your laptop." If no, go on; the Canvas calendar still gives due dates. If yes:
+   - Tell them: in CourseWorks open Account, then Settings, then New Access Token, name it "MBA Life Board", leave the expiry blank, and copy the token. It is shown only once.
+   - Give them this one line to paste into Terminal on the laptop (do not send them to find a script; the plugin's folder is not on their path):
+     ```
+     mkdir -p -m 700 ~/.config/mba-life-board && read -s "tok?Paste your CourseWorks token, then press Return: " && (umask 077; printf '%s' "$tok" > ~/.config/mba-life-board/canvas-token) && unset tok && echo && echo Saved
+     ```
+     Say that nothing shows while they paste the token, on purpose, and that the token must never be pasted in chat. You cannot run this for them: the token would have to pass through the chat.
+   - When they say it's saved, **test it**: call the `courseworks_assignments` tool (it may be listed with a prefix) with `days_back` 14, `days_ahead` 30, and tell them the result before moving on:
+     - It returns rows: "CourseWorks is connected." Mention anything it marks missing.
+     - "isn't connected yet": the file was not saved; have them run the line again.
+     - HTTP 401: the saved text is not a valid token, most often because the Terminal line was still on the clipboard when the prompt appeared. Have them copy the token again (or make a new one) and rerun the line with the up arrow. If a fresh token still fails, say the school may restrict personal tokens and go on without the add-on.
+     - The tool is not there at all: the add-on runs on the laptop, so ask them to open this chat in the Claude desktop app on that laptop.
+   - Only offer this to the board's owner for personal use: rolling it out to classmates needs Canvas OAuth approved by the school.
+5. **Job tracker (optional).** Ask: "Do you use a job tracker Google Sheet? Paste its link, or say skip." Save the id in `job_sheet_id`. Ask which roles should ping them right away (e.g. "product, strategy") and save as `job_focus.ping`.
+6. **Time zone and quiet hours.** Default America/New_York, quiet 11pm to 7am, brief at 8am. Change only if the user says so.
+7. **Schedule.** Ask one question: "I'll check your board at 8am, 1pm and 6pm on weekdays and 10am on weekends. OK, or different times?" Then create the schedule yourself with the session's scheduling tools; never ask the user to build it. Three or four checks a day keeps the board fresh and stays well inside a Pro plan; hourly checks don't.
+   - **The board folder is one a later session can open** (a project or connected folder on their computer): create recurring scheduled tasks that run `/mba-life-board:check` in their time zone, one for weekdays (`0 8,13,18 * * 1-5`) and one for weekends (`0 10 * * 0,6`), on Haiku if a model choice is offered.
+   - **The board folder lives only in this chat's own workspace** (a cloud chat with no connected folder): a task in a fresh session would find no board. Schedule the next check back into this same conversation as a one-off, and let each check schedule the one after it. Tell the user that pings arrive in this chat, that a new chat won't have their board, and that "check now" restarts the checks if one is ever missed.
+   - Confirm in one line what you created and that "pause the checks" stops it. If there is no scheduling tool here, say so plainly and give the times so they can create the task themselves.
+8. **Board page.** Make the student's private board page, the place they look at their board on web or desktop:
    - `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py page mba-board` writes `mba-board/board-page.html`.
    - Publish that file as a new artifact titled "MBA Life Board", icon "board", declaring capabilities
      `{"db": {"rules": [{"path": "", "read": "owner", "write": "owner"}]}, "user": {}}`, so only the student can read or change its data, even if the page is shared by mistake.
    - Save the link: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py set mba-board page_url=<the artifact link>`.
    - Tell the user: "Your board page: <link>. It's private to you. Pin it so it's one tap away." If publishing isn't available here, skip this step silently: "show my board" still works.
-8. **First run.** Run the check now (`/mba-life-board:check`) and show the first brief. The check fills the page.
-9. **CourseWorks add-on (optional, laptop only).** Submission status ("did I turn this in?") needs the add-on. Today it uses a personal CourseWorks token: in CourseWorks open Account, then Settings, then New Access Token; then in Terminal run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/connect_courseworks.py` and paste it there (never in chat). Only offer this to the board's owner for personal use: rolling it out to classmates needs Canvas OAuth approved by the school.
+9. **First run.** Run the check now (`/mba-life-board:check`) and show the first brief. The check fills the page.
 
 Never ask for a password or token in chat. Never share the board page or its project with anyone.

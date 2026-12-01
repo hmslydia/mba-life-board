@@ -1,10 +1,19 @@
 {
   "name": "mba-life-board",
   "displayName": "MBA Life Board",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Watches Gmail, Google Calendar, CourseWorks and the MBA job tracker, keeps one board of school, recruiting and social life, and gives you one next step per project each morning. Read and draft only.",
-  "author": { "name": "Darwie Fang" },
+  "author": {
+    "name": "Darwie Fang"
+  },
   "repository": "https://github.com/hmslydia/mba-life-board",
   "license": "MIT",
-  "keywords": ["mba", "student", "planner", "gmail", "calendar", "canvas"]
+  "keywords": [
+    "mba",
+    "student",
+    "planner",
+    "gmail",
+    "calendar",
+    "canvas"
+  ]
 }

@@ -6,7 +6,7 @@ One board for MBA life from Gmail, Google Calendar, CourseWorks and the job trac
 - **claude.ai (also shows up in Cowork):** at claude.ai/plugins choose Add marketplace and enter `hmslydia/mba-life-board`, or Upload plugin with a zip of this folder.
 - **Claude Code:** `/plugin marketplace add hmslydia/mba-life-board`, then `/plugin install mba-life-board@mba-life-board`.
 
-Then say "set up my board" (runs `/mba-life-board:setup`). It uses the Gmail, Google Calendar and Google Drive connectors you already have and asks you to schedule the check.
+Then say "set up my board" (runs `/mba-life-board:setup`). It shows connect cards for Gmail and Google Calendar if they are not connected yet (Google Drive is optional), helps add the calendar feeds, and schedules the check for you.
 
 ## How it stays cheap
 | Step | Who does it | How often |
@@ -29,3 +29,14 @@ Then say "set up my board" (runs `/mba-life-board:setup`). It uses the Gmail, Go
 | `servers/courseworks_mcp.py` | Optional CourseWorks add-on (read-only, no grades). Personal token for the owner only; classmates need Canvas OAuth approved by the school |
 
 Tests: `python3 -m unittest discover -s tests`
+
+## Changes in 0.2.0
+- Calendar events with times west of UTC (for example `-05:00`) are no longer dropped.
+- All-day CourseWorks due dates count as due at 11:59pm local time and no longer crash triage.
+- An assignment reported by both the CourseWorks calendar feed and the add-on is kept once, with its submission status. Pre-class reading is left off.
+- Setup asks about calendars that match no slot (they can be added under their own name, such as `school`) and offers the CourseWorks add-on right after calendars, with a Terminal line that works from any folder and a connection test.
+
+## Changes in 0.3.0
+- Setup shows connect cards for Gmail and Google Calendar in the chat instead of sending the student to a settings menu.
+- Setup names any missing calendar feed (CourseWorks, CampusGroups, Partiful), says what it adds, and gives the steps.
+- Setup creates the schedule itself. In a cloud chat with no folder on the student's computer, checks are scheduled back into the same conversation, one at a time.
