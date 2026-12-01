@@ -22,6 +22,7 @@ ping. `view` prints a compact one-line-per-item summary for the daily next steps
   board.py page   <dir>                          write <dir>/board-page.html with the snapshot built in
   board.py apply-edits <dir> <edits.json>        apply Done/Snooze presses saved by the page
   board.py synced <dir> <version>                record the page's board/current version after a write
+  board.py reminders <dir> [--times JSON]        calendar reminder events to create, 30 min after each check
   board.py set    <dir> key=value ...            change config.json (page_url=..., job_sheet_id=...)
 
 Python 3 standard library only. Times are stored as ISO 8601 with offsets.
@@ -65,6 +66,29 @@ DEFAULT_CONFIG = {
     "page_url": "",
     "interests": ["AI", "tech", "product", "VC", "recruiting"],
 }
+REMINDER_TITLE = "MBA Board:"  # prefix of the calendar reminders setup creates; never a board item
+REMINDER_LAG_MIN = 30  # reminders go off this long after each scheduled check
+
+
+def reminder_events(times, page_url=None, lag=REMINDER_LAG_MIN):
+    """times: {"weekdays": ["08:00", "13:00", "18:00"], "weekends": ["10:00"]} (the check schedule).
+    Returns Google Calendar create_event inputs: one weekly-recurring 5-minute event per check time,
+    `lag` minutes after it, free time, with a pop-up at its start."""
+    days = {"weekdays": "MO,TU,WE,TH,FR", "weekends": "SA,SU"}
+    out = []
+    for group, hhmms in times.items():
+        for hhmm in hhmms:
+            h, m = (int(x) for x in hhmm.split(":"))
+            t = h * 60 + m + lag
+            start, end = f"{t // 60:02d}:{t % 60:02d}", f"{(t + 5) // 60:02d}:{(t + 5) % 60:02d}"
+            desc = "Your board just updated. " + (f"Open it: {page_url}" if page_url else
+                                                   "Say \"show my board\" in your MBA Board project.")
+            out.append({"summary": f"{REMINDER_TITLE} take a look", "description": desc,
+                        "start": start, "end": end, "recurrence": [f"RRULE:FREQ=WEEKLY;BYDAY={days[group]}"],
+                        "availability": "AVAILABILITY_FREE", "overrideReminders": [{"method": "popup", "minutes": 0}]})
+    return out
+
+
 INTERVIEW = re.compile(r"interview|\bscreen\b|1st round|first round|superday|recruiter", re.I)
 
 
@@ -304,6 +328,8 @@ def ingest_calendar(b, events, source, cfg, now, horizon_days=21):
         if e.get("status") == "cancelled":
             continue
         title = (e.get("summary") or "").strip()
+        if title.startswith(REMINDER_TITLE):
+            continue  # the board's own "look at your board" reminders
         start, all_day = _event_time(e, "start")
         end, _ = _event_time(e, "end")
         if not start:
@@ -681,6 +707,10 @@ def main(argv):
         path = Path(d) / "board-page.html"
         path.write_text(render_page(snapshot(b, cfg, now)))
         out = {"ok": True, "path": str(path), "page_url": cfg.get("page_url") or None}
+    elif cmd == "reminders":
+        times = json.loads(_flag(args, "--times", None) or
+                           '{"weekdays": ["08:00", "13:00", "18:00"], "weekends": ["10:00"]}')
+        out = {"events": reminder_events(times, cfg.get("page_url") or None)}
     elif cmd == "synced":
         b["meta"]["page_version"] = int(args[2])
         b["meta"]["page_synced_at"] = _iso(now)

@@ -196,6 +196,15 @@ class BoardTest(unittest.TestCase):
         st = json.loads(run("state", self.d).stdout)
         self.assertEqual((st["page_url"], st["page_version"]), ("https://claude.ai/artifact/abc", 4))
 
+    def test_reminders_follow_each_check_and_never_become_items(self):
+        ev = board.reminder_events({"weekdays": ["08:00", "13:00", "18:00"], "weekends": ["10:00"]}, "https://claude.ai/artifact/x")
+        self.assertEqual([(e["start"], e["recurrence"][0].split("BYDAY=")[1]) for e in ev],
+                         [("08:30", "MO,TU,WE,TH,FR"), ("13:30", "MO,TU,WE,TH,FR"), ("18:30", "MO,TU,WE,TH,FR"), ("10:30", "SA,SU")])
+        self.assertIn("https://claude.ai/artifact/x", ev[0]["description"])
+        self.assertEqual(ev[0]["overrideReminders"], [{"method": "popup", "minutes": 0}])
+        cal = [{"id": "r1", "summary": "MBA Board: take a look", "start": {"dateTime": "2026-12-01T13:30:00Z"}}]
+        self.assertEqual(board.ingest_calendar(self.b, cal, "personal", self.cfg, NOW), [])
+
 
 class CourseWorksServerTest(unittest.TestCase):
     def rpc(self, *msgs, env=None):

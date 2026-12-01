@@ -45,6 +45,11 @@ Goal: working in a few minutes with no terminal. Ask at most one question at a t
      `{"db": {"rules": [{"path": "", "read": "owner", "write": "owner"}]}, "user": {}}`, so only the student can read or change its data, even if the page is shared by mistake.
    - Save the link: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py set mba-board page_url=<the artifact link>`.
    - Tell the user: "Your board page: <link>. It's private to you. Pin it so it's one tap away." If publishing isn't available here, skip this step silently: "show my board" still works.
-9. **First run.** Run the check now (`/mba-life-board:check`) and show the first brief. The check fills the page.
+9. **Reminders to look.** Scheduled checks run quietly in the cloud, so the student gets a nudge from their own Google Calendar instead, which pops up on their phone and laptop like any event. Ask once: "Want a reminder 30 minutes after each check to look at your board? It shows up as a 5-minute event on your calendar." If yes:
+   - `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py reminders mba-board` (add `--times '{"weekdays": [...], "weekends": [...]}'` if they chose other check times in step 7) prints one event per check time.
+   - For each, Google Calendar `create_event` on the primary calendar: `summary`, `description`, `startTime` = the next matching day at `start` (local time, no offset), `endTime` = same day at `end`, `recurrenceData` = its `recurrence`, `availability`, `overrideReminders`, and `notificationLevel` "NONE".
+   - Confirm in one line: "Done: a reminder at 8:30am, 1:30pm and 6:30pm on weekdays and 10:30am on weekends. Say stop the reminders to remove them."
+   The check ignores these events, so they never show up as board items.
+10. **First run.** Run the check now (`/mba-life-board:check`) and show the first brief. The check fills the page.
 
 Never ask for a password or token in chat. Never share the board page or its project with anyone.
