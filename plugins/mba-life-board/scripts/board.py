@@ -520,10 +520,11 @@ def render_html(b):
         parts.append(f"<tr><td>{esc(it.get('area'))}</td><td>{esc(it.get('org'))} {link}</td><td>{esc(it.get('status'))}</td>"
                      f"<td>{esc((it.get('date') or '')[:16])}</td><td>{esc(it.get('next_action'))}</td></tr>")
     parts.append("</table>")
-    style = ("body{font:15px system-ui;max-width:900px;margin:24px auto;padding:0 16px;color:#222;background:#fff}"
-             "table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left}"
-             "section{border:1px solid #ddd;border-radius:8px;padding:8px 14px;margin:10px 0}"
-             "@media (prefers-color-scheme: dark){body{background:#151515;color:#eee}td,th,section{border-color:#333}a{color:#8bf}}")
+    style = ("body{font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;max-width:900px;margin:24px auto;padding:0 16px;"
+             "color:#4dff7a;background:#000;color-scheme:dark}"
+             "h1,h2{color:#00ff41;text-shadow:0 0 6px rgba(0,255,65,.55)}a{color:#00ff41}"
+             "table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #0f3d1c;padding:6px;text-align:left}"
+             "th{color:#2fae55}section{border:1px solid #0f3d1c;border-radius:2px;padding:8px 14px;margin:10px 0;background:#050d07}")
     return f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>MBA Life Board</title><style>{style}</style>" + "".join(parts)
 
 
