@@ -31,8 +31,9 @@ This is how the board learns your due dates. Do the same with your Partiful or C
 ## 4. Start the board
 
 1. Open the Claude desktop app and go to **Cowork**.
-2. In the sidebar, open **Projects**, make a new project called **MBA Board**, and choose **Start from scratch**. You don't need to make a folder.
-3. Start a task in that project, paste this exactly (with the slash), and press Enter:
+2. Go to **Plugins** and click the **+** icon on **MBA Life Board** to add it to your plugins.
+3. In the sidebar, open **Projects**, make a new project called **MBA Board**, and choose **Start from scratch**. You don't need to make a folder.
+4. Start a task in that project, paste this exactly (with the slash), and press Enter:
    ```
    /mba-life-board:setup
    ```
