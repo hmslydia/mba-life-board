@@ -1,64 +1,99 @@
 <title>MBA Life Board</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=VT323&display=swap">
 <style>
-/* Layout: headline, then one card per project with its next step, then open items grouped by area.
-   Look: green on black terminal ("Matrix"), the same in light and dark mode. */
-:root, :root[data-theme="light"], :root[data-theme="dark"] {
-  --bg: #000000; --surface: #050d07; --fg: #4dff7a; --muted: #2fae55; --line: #0f3d1c;
-  --accent: #00ff41; --accent-soft: #062a12; --warn: #d4ff3a; --warn-soft: #1d2a05;
-  --glow: 0 0 6px rgba(0, 255, 65, .55);
-  --display: "VT323", "JetBrains Mono", ui-monospace, Menlo, monospace;
-  --body: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+/* Layout: headline, then one card per project with its next step, then open items grouped by area. Plain theme that follows light and dark mode. */
+:root {
+  --bg: #f7f7f8; --surface: #ffffff; --fg: #1d1d1f; --muted: #6b6b73; --line: #e3e3e8;
+  --accent: #2f5bd3; --accent-soft: #eef2fc; --warn: #b4530a; --warn-soft: #fdf1e6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141416; --surface: #1d1d20; --fg: #ececf0; --muted: #a0a0a8; --line: #2e2e33;
+    --accent: #8aa8ff; --accent-soft: #1f2740; --warn: #f0a35e; --warn-soft: #33240f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141416; --surface: #1d1d20; --fg: #ececf0; --muted: #a0a0a8; --line: #2e2e33;
+  --accent: #8aa8ff; --accent-soft: #1f2740; --warn: #f0a35e; --warn-soft: #33240f;
   color-scheme: dark;
 }
 * { box-sizing: border-box }
-body { background: var(--bg); color: var(--fg); font: 14px/1.6 var(--body); margin: 0; min-height: 100vh;
-  background-image: repeating-linear-gradient(0deg, rgba(0,255,65,.035) 0 1px, transparent 1px 3px);
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 0; min-height: 100vh;
   padding: 28px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px)) }
-main { max-width: 860px; margin: 0 auto; display: grid; gap: 26px }
-h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.1; margin: 0; text-wrap: balance; color: var(--accent); text-shadow: var(--glow); letter-spacing: .02em }
-h1 { font-size: 2.6rem } h1::before { content: "> " } h1::after { content: "_"; animation: blink 1s steps(1) infinite }
-h2 { font-size: 1.6rem } h3 { font-size: 1.35rem }
-@keyframes blink { 50% { opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { h1::after { animation: none } }
+main { max-width: 1440px; margin: 0 auto; display: grid; gap: 30px }
+main > * { min-width: 0 }
+.narrow { max-width: 900px }
+h1, h2, h3 { font-weight: 650; line-height: 1.2; margin: 0; text-wrap: balance }
+h1 { font-size: 1.9rem } h2 { font-size: 1.2rem } h3 { font-size: 1.05rem }
 p { margin: 0 }
-.headline { font-size: 1.1rem; max-width: 62ch }
+.headline { font-size: 1.05rem; max-width: 62ch }
 .fresh { font-size: .85rem; color: var(--muted) }
 .projects { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)) }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 2px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0 }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0 }
 .area { font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
-.next { background: var(--accent-soft); border-left: 2px solid var(--accent); border-radius: 0; padding: 6px 10px; font-size: .92rem }
-.next b { color: var(--accent); text-shadow: var(--glow) }
-.card:hover, .items li:hover { border-color: var(--muted) }
+.next { background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; font-size: .92rem }
+.next b { color: var(--accent) }
 .group { display: grid; gap: 8px }
-.items { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 2px }
+.items { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px }
 .items li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 14px; border-top: 1px solid var(--line); min-width: 0 }
 .items li:first-child { border-top: 0 }
-.t { font-weight: 500; overflow-wrap: anywhere }
-.t a { color: inherit; text-decoration-color: var(--muted) }
-.t a:hover { color: var(--accent); text-shadow: var(--glow) }
+.t { font-weight: 550; overflow-wrap: anywhere }
+.t a { color: inherit; text-decoration-color: var(--line) }
+.t a:hover { color: var(--accent) }
 .sub { grid-column: 1; font-size: .85rem; color: var(--muted) }
-.soon { color: var(--warn); font-weight: 500 }
+.soon { color: var(--warn); font-weight: 550 }
 .acts { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; align-items: center }
-.acts button { font: 500 .78rem var(--body); border: 1px solid var(--muted); background: transparent; color: var(--fg); border-radius: 2px; padding: 4px 10px; cursor: pointer }
-.acts button:hover { border-color: var(--accent); background: var(--accent); color: #000 }
+.acts button { font-family: inherit; font-size: .78rem; font-weight: 500; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 6px; padding: 4px 10px; cursor: pointer }
+.acts button:hover { border-color: var(--accent); color: var(--accent) }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .empty { color: var(--muted); padding: 12px 14px }
 .note { font-size: .85rem; color: var(--muted) }
-.note.warn { color: var(--warn); background: var(--warn-soft); border-radius: 2px; padding: 6px 10px }
+.note.warn { color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 6px 10px }
+.week { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(190px, 1fr); gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x proximity }
+.week > .day { scroll-snap-align: start }
+.day { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 8px; align-content: start; min-height: 96px; min-width: 0 }
+.day.past { background: transparent; border-style: dashed }
+.day.past .dname, .day.past .chip.ev, .day.past .dayempty { opacity: .5 }
+.day.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.dname { font-size: .82rem; font-weight: 650; color: var(--muted); padding-bottom: 6px; border-bottom: 1px solid var(--line) }
+.day.today .dname { color: var(--accent) }
+.chip { font-size: .9rem; line-height: 1.35; border-radius: 8px; padding: 7px 9px; overflow-wrap: anywhere; color: var(--fg); text-decoration: none; display: block }
+a.chip:hover { outline: 2px solid var(--accent); outline-offset: 1px }
+.chip.todo { background: var(--accent-soft); border-left: 3px solid var(--accent) }
+.chip.late { background: var(--warn-soft); border-left: 3px solid var(--warn) }
+.chip.ev { border: 1px solid var(--line) }
+.chip small { display: block; color: var(--muted); font-size: .76rem; margin-bottom: 1px }
+.chip.late small { color: var(--warn); font-weight: 650 }
+.legend { font-size: .8rem; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px }
+.legend .l-todo::before { background: var(--accent) } .legend .l-late::before { background: var(--warn) } .legend .l-ev::before { border: 1px solid var(--muted) }
+.dayempty { font-size: .75rem; color: var(--muted) }
+@media (max-width: 640px) { .week { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr; overflow-x: visible } .day { min-height: 0 } }
+@media (max-width: 520px) { .items li { grid-template-columns: 1fr } .acts { grid-column: 1; grid-row: auto } }
 </style>
 
 <main>
   <header style="display:grid;gap:8px">
     <h1>MBA Life Board</h1>
-    <p class="headline" id="headline"></p>
     <p class="fresh" id="fresh"></p>
   </header>
-  <section style="display:grid;gap:12px">
+  <section style="display:grid;gap:10px">
+    <h2>To-dos this week</h2>
+    <p class="legend"><span class="l-todo">Due that day</span><span class="l-late">Overdue, still not done</span></p>
+    <div class="week" id="week-todo"></div>
+    <p class="note" id="later"></p>
+  </section>
+  <section style="display:grid;gap:10px">
+    <h2>Calendar this week</h2>
+    <div class="week" id="week-ev"></div>
+  </section>
+  <p class="headline narrow" id="headline"></p>
+  <section class="narrow" style="display:grid;gap:12px">
     <h2>Projects and next steps</h2>
     <div class="projects" id="projects"></div>
   </section>
-  <section style="display:grid;gap:16px" id="groups"></section>
+  <section class="narrow" style="display:grid;gap:16px" id="groups"></section>
   <p class="note" id="note"></p>
 </main>
 
@@ -103,6 +138,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
     var f = b.updated_at ? "Updated " + fmt(b.updated_at, true) : "Not updated yet";
     document.getElementById("fresh").textContent = f + (state.live ? "" : " · saved copy");
 
+    renderWeek("week-todo", items.filter(isTodo), items);
+    renderWeek("week-ev", items.filter(function (it) { return !isTodo(it); }), null);
+
     var pw = document.getElementById("projects");
     pw.replaceChildren();
     (b.projects || []).forEach(function (p) {
@@ -131,6 +169,58 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
       gw.appendChild(g);
     });
     if (!gw.children.length) gw.appendChild(el("p", "empty", "Nothing open right now."));
+  }
+
+  function dayKey(d) {
+    try { return d.toLocaleDateString("en-CA", { timeZone: tz() }); } catch (e) { return d.toLocaleDateString("en-CA"); }
+  }
+  function isTodo(it) { return it.type !== "event"; }
+  function keyDate(k) { return new Date(k + "T12:00:00Z"); }
+  function addDays(k, n) { return new Date(keyDate(k).getTime() + n * 864e5).toISOString().slice(0, 10); }
+  function renderWeek(id, items, all) {
+    var w = document.getElementById(id);
+    w.replaceChildren();
+    var now = new Date(), todayKey = dayKey(now), dow = keyDate(todayKey).getUTCDay();
+    // Monday to Friday of this week; on a weekend, the week ahead.
+    var monday = addDays(todayKey, dow === 0 ? 1 : dow === 6 ? 2 : 1 - dow);
+    var cols = {}, order = [];
+    for (var i = 0; i < 5; i++) {
+      var k = addDays(monday, i), past = k < todayKey;
+      var box = el("div", "day" + (k === todayKey ? " today" : "") + (past ? " past" : ""));
+      var label = keyDate(k).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+      box.appendChild(el("div", "dname", (k === todayKey ? "Today · " : "") + label));
+      w.appendChild(box); cols[k] = box; order.push(k);
+    }
+    var first = order[0], last = order[4];
+    var dated = items.filter(function (it) { return it.date && !isNaN(Date.parse(it.date)); })
+      .sort(function (a, b) { return Date.parse(a.date) - Date.parse(b.date); });
+    var after = 0;
+    dated.forEach(function (it) {
+      var dt = new Date(it.date), k = dayKey(dt), todo = isTodo(it), late = todo && k < todayKey, carried = false;
+      if (k > last) { after++; return; }
+      if (k < first) {            // from before this week
+        if (!todo) return;
+        k = cols[todayKey] ? todayKey : first; carried = true;
+      }
+      var box = cols[k];
+      if (!box) { if (todo) after++; return; }   // falls on the weekend
+      var url = safeUrl(it.url);
+      var c = el(url ? "a" : "div", "chip " + (late ? "late" : todo ? "todo" : "ev"));
+      if (url) { c.href = url; c.target = "_blank"; c.rel = "noopener"; }
+      var meta = "";
+      if (late) meta = carried ? "Overdue since " + fmt(it.date, false) : "Not done · overdue";
+      else if (!todo) { try { meta = dt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: tz() }); } catch (e) { meta = ""; } }
+      if (meta) c.appendChild(el("small", null, meta));
+      c.appendChild(document.createTextNode(it.title || "(untitled)"));
+      if (carried) box.insertBefore(c, box.children[1] || null); else box.appendChild(c);
+    });
+    order.forEach(function (k) { if (cols[k].children.length === 1) cols[k].appendChild(el("div", "dayempty", all ? (k < todayKey ? "All done" : "Nothing due") : "No events")); });
+    if (all) {
+      var undated = items.length - dated.length, bits = [];
+      if (after) bits.push(after + " more due after Friday");
+      if (undated) bits.push(undated + " with no deadline");
+      document.getElementById("later").textContent = bits.length ? bits.join(" · ") + ". See the lists below." : "";
+    }
   }
 
   function row(it) {
