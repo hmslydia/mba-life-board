@@ -41,6 +41,7 @@ Tests: `python3 -m unittest discover -s tests`
 - Setup names any missing calendar feed (CourseWorks, CampusGroups, Partiful), says what it adds, and gives the steps.
 - Setup creates the schedule itself. In a cloud chat with no folder on the student's computer, checks are scheduled back into the same conversation, one at a time.
 
-## Changes in 0.3.4
+## Changes in 0.3.5
+- Setup offers the CampusGroups tool (rooms, free food, events across every club, CMC appointments) as an optional step. It is a separate free tool, github.com/darwie-fang/campusgroups-api, that installs on the student's own Mac with one line and signs in as them in a browser window; nothing of it ships in this plugin. Bookings always need the student's yes first. No one-line installer for Windows yet.
 - CourseWorks setup works on Windows: a one-line PowerShell command saves the token (hidden while pasted). Setup detects Mac or Windows itself and only asks when the laptop can't be reached. It comes with a one-click Python install from the Microsoft Store when needed. Not yet tested on a Windows laptop.
 - Calendar events from imported calendars with long ids no longer overwrite each other.
