@@ -26,7 +26,6 @@ Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows 
 | `skills/board` | Chat: questions, "applied", "snooze", "draft a reply" |
 | `scripts/board.py` | The board store and all deterministic work |
 | `page/board-page.html` | The student's private board page. Setup publishes it as an artifact whose database only the owner can read or write; each check writes one `board/current` document to it, and Done/Snooze presses come back through `edits/*`. If that write isn't possible, the page is republished with the board built in, and `board.html` is the last fallback |
-| `servers/courseworks_mcp.py` | Optional CourseWorks add-on (read-only, no grades). Personal token for the owner only; classmates need Canvas OAuth approved by the school |
 
 Tests: `python3 -m unittest discover -s tests`
 
@@ -40,3 +39,17 @@ Tests: `python3 -m unittest discover -s tests`
 - Setup shows connect cards for Gmail and Google Calendar in the chat instead of sending the student to a settings menu.
 - Setup names any missing calendar feed (CourseWorks, CampusGroups, Partiful), says what it adds, and gives the steps.
 - Setup creates the schedule itself. In a cloud chat with no folder on the student's computer, checks are scheduled back into the same conversation, one at a time.
+
+## Changes in 0.3.5
+- Calendar events from imported calendars with long ids no longer overwrite each other.
+
+## Changes in 0.3.6
+- Setup is browser-driven. The student connects Gmail and Google Calendar, then signs in to CourseWorks, CampusGroups, Partiful and Outlook; setup reads their calendar links, their club list and whether school email forwards to Gmail. Nothing is copied or pasted, and nothing is subscribed in Google Calendar. Every step has a paste-or-pick fallback.
+- CourseWorks, Partiful and a published Outlook calendar are read straight from their links on every check, so a change shows up on the next check instead of after Google's 12 to 24 hour refresh.
+- CourseWorks titles are cleaned (course and section suffixes removed), date-only due dates count as 11:59pm, and each item links to its assignment page. Assignments are recognised by the feed's own type, so ones with plain names (a case called "HCA") are no longer missed.
+- A CourseWorks "Assignment Graded" or "Submission Posted" email marks that assignment submitted. The board never reads the grade.
+- The tech job list and the all-clubs event list are shared sheets built into the board and read through their public links. Google Drive is no longer needed, and setup asks nothing about recruiting.
+- Removed: the CourseWorks access-token add-on and the optional CampusGroups laptop tool step. The board can't see submissions directly: it reminds before each deadline and the student replies "submitted". Room booking is not part of the plugin.
+
+### What the board reads
+Gmail (read and draft only), Google Calendar, the student's own CourseWorks, Partiful and Outlook calendar links, their CampusGroups group list (read once at setup), and two shared sheets: a tech internship job list and a list of CampusGroups student events.
