@@ -57,3 +57,4 @@ Gmail (read and draft only), Google Calendar, the student's own CourseWorks, Par
 ## Changes in 0.3.7
 - Graded work due in the next 24 hours that isn't marked submitted is the first line of every check and brief, ahead of recruiting and social items, and repeats until the student replies "submitted".
 - Each check sends one phone notification when there is something to say, most urgent first, and a second one for anything due before the next check. Nothing is sent when nothing is new, or in quiet hours unless a deadline is under two hours away.
+- Setup always opens Outlook. Mail already reaching Gmail no longer makes it skip the Outlook step, which also collects the school calendar link.
