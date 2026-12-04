@@ -26,7 +26,6 @@ Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows 
 | `skills/board` | Chat: questions, "applied", "snooze", "draft a reply" |
 | `scripts/board.py` | The board store and all deterministic work |
 | `page/board-page.html` | The student's private board page. Setup publishes it as an artifact whose database only the owner can read or write; each check writes one `board/current` document to it, and Done/Snooze presses come back through `edits/*`. If that write isn't possible, the page is republished with the board built in, and `board.html` is the last fallback |
-| `servers/courseworks_mcp.py` | Older CourseWorks add-on (personal access token). Setup no longer offers it; a board that already has it keeps its submission status |
 
 Tests: `python3 -m unittest discover -s tests`
 
@@ -42,8 +41,6 @@ Tests: `python3 -m unittest discover -s tests`
 - Setup creates the schedule itself. In a cloud chat with no folder on the student's computer, checks are scheduled back into the same conversation, one at a time.
 
 ## Changes in 0.3.5
-- Setup offers the CampusGroups tool (rooms, free food, events across every club, CMC appointments) as an optional step. It is a separate free tool, github.com/darwie-fang/campusgroups-api, that installs on the student's own Mac with one line and signs in as them in a browser window; nothing of it ships in this plugin. Bookings always need the student's yes first. No one-line installer for Windows yet.
-- CourseWorks setup works on Windows: a one-line PowerShell command saves the token (hidden while pasted). Setup detects Mac or Windows itself and only asks when the laptop can't be reached. It comes with a one-click Python install from the Microsoft Store when needed. Not yet tested on a Windows laptop.
 - Calendar events from imported calendars with long ids no longer overwrite each other.
 
 ## Changes in 0.3.6
@@ -52,7 +49,7 @@ Tests: `python3 -m unittest discover -s tests`
 - CourseWorks titles are cleaned (course and section suffixes removed), date-only due dates count as 11:59pm, and each item links to its assignment page. Assignments are recognised by the feed's own type, so ones with plain names (a case called "HCA") are no longer missed.
 - A CourseWorks "Assignment Graded" or "Submission Posted" email marks that assignment submitted. The board never reads the grade.
 - The tech job list and the all-clubs event list are shared sheets built into the board and read through their public links. Google Drive is no longer needed, and setup asks nothing about recruiting.
-- Setup no longer offers the access-token add-on. The board can't see submissions directly: it reminds before each deadline and the student replies "submitted".
+- Removed: the CourseWorks access-token add-on and the optional CampusGroups laptop tool step. The board can't see submissions directly: it reminds before each deadline and the student replies "submitted". Room booking is not part of the plugin.
 
 ### What the board reads
 Gmail (read and draft only), Google Calendar, the student's own CourseWorks, Partiful and Outlook calendar links, their CampusGroups group list (read once at setup), and two shared sheets: a tech internship job list and a list of CampusGroups student events.

@@ -106,16 +106,3 @@ Never ask for a password or token in chat. Never share the board page or its pro
 ## Later requests
 - **"Connect CourseWorks / Partiful / Outlook" or "update my clubs":** run just that part of step 4.
 - **A link stops working** (the check reports it twice running): the student reset it or signed out everywhere. Run that part of step 4 again.
-- **CampusGroups rooms and free food (optional, needs the laptop).** Offer this only when the student asks to find or book a room, or asks about free food. The CampusGroups calendar feed in step 3 only shows events from starred clubs. A separate free tool, the GSB CampusGroups API (github.com/darwie-fang/campusgroups-api), adds room search and booking, free-food events, events across every club, and CMC appointments and recruiting events. It is not part of this plugin: it installs on the student's own laptop and signs in as them. Ask once: "Want to be able to ask me for a free study room, free food on campus, or any club's events? It takes about five minutes on your laptop." If no, go on. If yes:
-   - If tools named `find_free_rooms`, `get_all_events` or `find_free_food` are already available (they may carry a prefix), it is installed: skip to the test.
-   - Work out the laptop's system yourself; do not ask. If a device-info tool is available (it may be listed as `get_device_info`, with a prefix), call it: `platform` `darwin` is a Mac, `win32` is Windows. If this session runs on the laptop itself, your environment's platform says the same. Ask "Is your laptop a Mac or Windows?" only when neither is available.
-     - **Mac:** have them paste this into Terminal and press Return:
-       ```
-       curl -fsSL https://raw.githubusercontent.com/darwie-fang/campusgroups-api/main/install.sh | bash
-       ```
-       Tell them what will happen: it downloads the tool into `~/Projects/gsb-api`, a browser window opens, they sign in with their UNI and password and approve Duo, the window closes by itself, and it offers to restart the Claude app (say yes). If it says Python isn't installed, it prints how to get it; they install it and paste the same line again.
-     - **Windows:** there is no one-line installer yet. Say so, and offer the "Manual setup" steps from the tool's README (five PowerShell lines) only if they want to try; otherwise skip this step.
-   - The sign-in happens only in that browser window. Never ask for the UNI password or a Duo code in chat, and never offer to sign in for them. The saved login lives in `~/.gsb-api` on their laptop: tell them never to share that folder.
-   - **Test it** after the Claude app restarts (they may need to start a new chat): call `list_my_clubs`. Clubs come back: "CampusGroups is connected." "Not logged in": have them run `bash ~/Projects/gsb-api/setup.sh` and sign in again. No such tool: they need the Claude desktop app open on that laptop; a full quit (Cmd+Q) and reopen fixes most cases.
-   - The login expires every week or two. When a CampusGroups tool answers "Not logged in", give the one line it prints (`bash ~/Projects/gsb-api/setup.sh`) and carry on with the rest of what they asked.
-   - This is an unofficial personal project that uses the student's own login; it is not run or approved by Columbia. Say that in one line before they install.

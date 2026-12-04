@@ -1,6 +1,6 @@
 ---
 name: check
-description: Run the MBA Life Board check - pull only what is new from Gmail, Google Calendar, the job tracker and CourseWorks, update the board, and ping only what needs the user. Use when a scheduled task says "run the check" or the user asks to check now.
+description: Run the MBA Life Board check - pull only what is new from Gmail, Google Calendar, the student's calendar links and the job list, update the board, and ping only what needs the user. Use when a scheduled task says "run the check" or the user asks to check now.
 model: haiku
 ---
 
@@ -18,7 +18,7 @@ If this check arrived as a one-off scheduled message in the same conversation as
 ## 1. Load state
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py state $B` gives `gmail_after`, the Google calendar ids, the calendar links (`canvas_feed_url`, `partiful_feed_url`, `outlook_feed_url`), `job_sheet_url` and `last_check_at`. If it says there is no board, tell the user to run `/mba-life-board:setup` and stop.
 
-Then, if `page_url` is set, pick up what the student pressed on the board page: use the artifact database tool to **list** collection `edits` on `page_url`, save the rows exactly as returned to `$B/tmp/edits.json`, and run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py apply-edits $B $B/tmp/edits.json`. Keep its `delete` list for step 7. No rows, or no database tool: go on.
+Then, if `page_url` is set, pick up what the student pressed on the board page: use the artifact database tool to **list** collection `edits` on `page_url`, save the rows exactly as returned to `$B/tmp/edits.json`, and run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py apply-edits $B $B/tmp/edits.json`. Keep its `delete` list for step 6. No rows, or no database tool: go on.
 
 ## 2. Gmail (only mail since `gmail_after`)
 Run each search with `after:<gmail_after as YYYY/MM/DD>` (no cursor yet: `newer_than:7d`). Look only at subjects and snippets; open a full thread only to read an agreed date or time.
@@ -62,16 +62,13 @@ If `job_sheet_url` is set, read it with the web fetch tool; no Google Drive is n
 The student never set this sheet up: don't name it in pings; a new role is just "New role: <company>: <title>".
 Older setups only: if `job_sheet_url` is empty and `job_sheet_id` is set, Google Drive `download_file_content` on it as `text/csv`, save to `$B/tmp/jobs.csv`, and ingest that file the same way.
 
-## 5. CourseWorks add-on (older setups only)
-Setup no longer offers the add-on; this step keeps working for a board that already has it. If the `courseworks_assignments` tool is available (it may be listed with a prefix), call it with `days_back` 14 and `days_ahead` 30, save the result to `$B/tmp/canvas.json`, run `... board.py ingest $B canvas $B/tmp/canvas.json`. If it says it isn't connected, skip it silently (the CourseWorks link in step 3b still gives due dates). Run this step after steps 3 and 3b: an assignment that both sources report is kept once, as the add-on's copy with its submission status, so a `merged` change is not news and needs no ping.
-
-## 6. Decide and tell
+## 5. Decide and tell
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py triage $B` returns `pings` and `brief_due`.
 - One short line per ping, e.g. **Recruiting** · Stripe: interview Thu 2pm. Want me to draft your availability? Put the link in.
 - If `brief_due` is true, hand off to the `mba-life-board:planner` agent: "Write today's brief for the board in $B." Post what it returns.
 - If there are no pings and no brief, say nothing at all.
 
-## 7. Update the board page (only if `page_url` is set)
+## 6. Update the board page (only if `page_url` is set)
 Skip this step if nothing was ingested, applied or briefed on this check.
 1. `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py snapshot $B` writes `$B/tmp/snapshot.json`. Don't read it.
 2. With the artifact database tool, one **batch** on `page_url`: `set` collection `board`, doc `current`, `file_path` `$B/tmp/snapshot.json`, `if_version` = `page_version` from step 1 (leave it out when `page_version` is empty), plus one `delete` in collection `edits` for each entry of the step 1 `delete` list (its `doc_id`, `if_version` = its `version`).
@@ -79,7 +76,7 @@ Skip this step if nothing was ingested, applied or briefed on this check.
 - If the write is refused because the version changed, use the current version the error names and retry once.
 - **Fallback** if there is no database tool or the write fails: on the check that wrote the brief only, run `board.py page $B` and republish `$B/board-page.html` to `page_url` (same link; omit capabilities so they stay). If that fails too, `board.py html $B` keeps `$B/board.html` current; say once "Your board page couldn't update; say show my board to see it." and don't repeat it on later checks.
 
-## 8. Finish
+## 7. Finish
 Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py done-check $B <id of each item you pinged>` so the same item isn't pinged again unless it changes.
 
 If a source fails, keep going with the others and mention it in one line only if it failed on two checks in a row.

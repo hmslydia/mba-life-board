@@ -206,36 +206,6 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(board.ingest_calendar(self.b, cal, "personal", self.cfg, NOW), [])
 
 
-class CourseWorksServerTest(unittest.TestCase):
-    def rpc(self, *msgs, env=None):
-        p = subprocess.run([sys.executable, str(ROOT / "servers" / "courseworks_mcp.py")],
-                           input="\n".join(json.dumps(m) for m in msgs) + "\n", capture_output=True, text=True,
-                           env={"HOME": tempfile.gettempdir(), "CANVAS_TOKEN_FILE": "/nonexistent"}, timeout=20)
-        return [json.loads(l) for l in p.stdout.splitlines()]
-
-    def test_lists_tools_and_refuses_without_token(self):
-        r = self.rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
-                     {"jsonrpc": "2.0", "method": "notifications/initialized"},
-                     {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-                     {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                      "params": {"name": "courseworks_assignments", "arguments": {}}})
-        self.assertEqual(len(r), 3)
-        self.assertEqual({t["name"] for t in r[1]["result"]["tools"]}, {"courseworks_assignments", "courseworks_read"})
-        self.assertTrue(r[2]["result"]["isError"])
-        self.assertIn("isn't connected", r[2]["result"]["content"][0]["text"])
-
-    def test_allowlist_blocks_grades_and_other_hosts(self):
-        sys.path.insert(0, str(ROOT / "servers"))
-        import courseworks_mcp as cw
-        with self.assertRaises(ValueError):
-            cw.validate(cw.BASE + "/api/v1/courses/1/students")
-        with self.assertRaises(ValueError):
-            cw.validate("https://evil.example/api/v1/courses")
-        with self.assertRaises(ValueError):
-            cw.validate(cw.BASE + "/api/v1/courses/1/assignments?include[]=rubric")
-        self.assertEqual(cw.scrub({"name": "PS", "grade": "A", "submission": {"score": 9, "submitted_at": "x"}}), {"name": "PS", "submission": {"submitted_at": "x"}})
-
-
 if __name__ == "__main__":
     unittest.main()
 
