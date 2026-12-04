@@ -24,7 +24,7 @@ ping. `view` prints a compact one-line-per-item summary for the daily next steps
   board.py apply-edits <dir> <edits.json>        apply Done/Snooze presses saved by the page
   board.py synced <dir> <version>                record the page's board/current version after a write
   board.py reminders <dir> [--times JSON]        calendar reminder events to create, 30 min after each check
-  board.py set    <dir> key=value ...            change config.json (page_url=..., job_sheet_id=..., canvas_feed_url=...)
+  board.py set    <dir> key=value ...            change config.json (page_url=..., canvas_feed_url=..., partiful_feed_url=..., outlook_feed_url=...)
 
 Python 3 standard library only. Times are stored as ISO 8601 with offsets.
 """
@@ -66,6 +66,12 @@ DEFAULT_CONFIG = {
     "calendars": {"personal": "", "partiful": "", "campusgroups": "", "canvas": ""},
     "job_sheet_id": "",
     "canvas_feed_url": "",  # the student's CourseWorks calendar link (.ics); read directly, no Google Calendar needed
+    "partiful_feed_url": "",  # the student's Partiful calendar-sync link (iCalendar), read directly
+    "outlook_feed_url": "",  # the student's published Outlook calendar link (.ics), read directly
+    "clubs": {"starred": [], "member": []},  # CampusGroups groups, as named on the student's My Groups page
+    # Shared sheets every board reads (anyone with the link can view). The student is never asked about them.
+    "job_sheet_url": "https://docs.google.com/spreadsheets/d/1ZIOzzjr2iIL5C5qSq-cqGNYnaG8EbO7Zfvwgt2i53JQ/export?format=csv&gid=472716796",
+    "events_sheet_url": "https://docs.google.com/spreadsheets/d/1hDAb8mul_iaaeEPKgnLELsy9M-WP-IxkboJnb4C5x94/gviz/tq?tqx=out:csv&gid=110537614",
     "page_url": "",
     "interests": ["AI", "tech", "product", "VC", "recruiting"],
 }
@@ -784,6 +790,8 @@ def main(argv):
         out = {"gmail_after": m.get("gmail_after"), "last_check_at": m.get("last_check_at"),
                "last_brief_date": m.get("last_brief_date"), "calendars": cfg.get("calendars"),
                "job_sheet_id": cfg.get("job_sheet_id"), "canvas_feed_url": cfg.get("canvas_feed_url") or None,
+               "partiful_feed_url": cfg.get("partiful_feed_url") or None, "outlook_feed_url": cfg.get("outlook_feed_url") or None,
+               "clubs": cfg.get("clubs"), "job_sheet_url": cfg.get("job_sheet_url"), "events_sheet_url": cfg.get("events_sheet_url"),
                "page_url": cfg.get("page_url") or None,
                "page_version": m.get("page_version"), "open_items": sum(1 for i in b["items"].values() if i.get("status") not in DONE)}
     elif cmd == "ingest":
@@ -864,6 +872,12 @@ def main(argv):
                 raise SystemExit(f"Can't set {k} here; edit config.json")
             if k == "page_url" and v and not v.startswith("https://claude.ai/"):
                 raise SystemExit("page_url must be a claude.ai link")
+            if k == "partiful_feed_url" and v:
+                v = re.sub(r"^webcal://", "https://", v)
+                if not re.fullmatch(r"https://calendars\.partiful\.com/getCalendar\?id=[\w-]+", v):
+                    raise SystemExit("partiful_feed_url must be the iCalendar link from Partiful's Calendar Sync settings")
+            if k == "outlook_feed_url" and v and not re.fullmatch(r"https://outlook\.office365\.com/owa/calendar/\S+\.ics", v):
+                raise SystemExit("outlook_feed_url must be the ICS link from Outlook's Publish a calendar setting")
             if k == "canvas_feed_url" and v and not re.fullmatch(r"https://[^/\s]+/feeds/calendars/\S+\.ics", v):
                 raise SystemExit("canvas_feed_url must be the CourseWorks Calendar Feed link (https://.../feeds/calendars/....ics)")
             raw[k] = int(v) if isinstance(DEFAULT_CONFIG[k], int) else v

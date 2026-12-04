@@ -383,3 +383,13 @@ class FeedTest(unittest.TestCase):
         self.assertEqual(run("https://courseworks2.columbia.edu/feeds/calendars/user_abc123.ics").returncode, 0)
         st = subprocess.run([sys.executable, str(ROOT / "scripts" / "board.py"), "state", self.d], capture_output=True, text=True)
         self.assertTrue(json.loads(st.stdout)["canvas_feed_url"].endswith("user_abc123.ics"))
+
+    def test_set_normalises_the_partiful_link_and_checks_outlook(self):
+        run = lambda kv: subprocess.run([sys.executable, str(ROOT / "scripts" / "board.py"), "set", self.d, kv], capture_output=True, text=True)
+        self.assertEqual(run("partiful_feed_url=webcal://calendars.partiful.com/getCalendar?id=16dd510c-0000").returncode, 0)
+        self.assertNotEqual(run("partiful_feed_url=https://partiful.com/e/abc").returncode, 0)
+        self.assertNotEqual(run("outlook_feed_url=https://outlook.office.com/mail").returncode, 0)
+        self.assertEqual(run("outlook_feed_url=https://outlook.office365.com/owa/calendar/a@gsb.columbia.edu/123/calendar.ics").returncode, 0)
+        st = json.loads(subprocess.run([sys.executable, str(ROOT / "scripts" / "board.py"), "state", self.d], capture_output=True, text=True).stdout)
+        self.assertEqual(st["partiful_feed_url"], "https://calendars.partiful.com/getCalendar?id=16dd510c-0000")
+        self.assertEqual(st["clubs"], {"starred": [], "member": []})
