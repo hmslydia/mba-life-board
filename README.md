@@ -21,12 +21,13 @@ On claude.ai, open **Customize > Connectors** and connect **Gmail** and **Google
 
 The board only reads your mail and creates drafts. It never sends, labels, archives or deletes email.
 
-## 3. Add your CourseWorks calendar to Google Calendar (recommended)
+## 3. Have your CourseWorks calendar link ready
 
-1. In CourseWorks, open **Calendar**, then **Calendar Feed**, and copy the link.
-2. In Google Calendar on the web, next to **Other calendars** press **+**, choose **From URL**, and paste it.
+In CourseWorks, open **Calendar**, then **Calendar Feed**, and copy the link. Setup will ask you to paste it. This is how the board learns your due dates, and it picks up a professor's changes on the next check.
 
-This is how the board learns your due dates. Do the same with your Partiful or CampusGroups calendar links if you use them.
+The link is read-only, but anyone who has it can see your CourseWorks calendar, so only paste it into your own board chat.
+
+If you use Partiful or CampusGroups, add those calendar links to Google Calendar on the web: next to **Other calendars** press **+**, choose **From URL**, and paste.
 
 ## 4. Start the board
 

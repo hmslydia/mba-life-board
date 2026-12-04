@@ -16,7 +16,7 @@ Board folder: `mba-board/` in the folder this task runs in (call it `$B`). Scrip
 If this check arrived as a one-off scheduled message in the same conversation as the board (setup's in-chat schedule), first schedule the next slot the same way: weekdays 8am, 1pm, 6pm and weekends 10am in the board's time zone, unless the user chose other times. Never leave two checks pending for one slot. Skip this step when a recurring scheduled task started the check.
 
 ## 1. Load state
-`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py state $B` gives `gmail_after`, the calendar ids and the job sheet id. If it says there is no board, tell the user to run `/mba-life-board:setup` and stop.
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py state $B` gives `gmail_after`, the calendar ids, `canvas_feed_url` and the job sheet id. If it says there is no board, tell the user to run `/mba-life-board:setup` and stop.
 
 Then, if `page_url` is set, pick up what the student pressed on the board page: use the artifact database tool to **list** collection `edits` on `page_url`, save the rows exactly as returned to `$B/tmp/edits.json`, and run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py apply-edits $B $B/tmp/edits.json`. Keep its `delete` list for step 7. No rows, or no database tool: go on.
 
@@ -32,20 +32,32 @@ Run each search with `after:<gmail_after as YYYY/MM/DD>` (no cursor yet: `newer_
 | offer | `subject:offer` |
 | event_registered | `subject:("successfully registered" OR "you're going" OR "RSVP confirmed")` |
 | ask | `("action required" OR "next steps" OR deadline OR "please reply") -category:promotions -category:social` |
+| graded | `from:notifications@instructure.com subject:("Assignment Graded" OR "Submission Posted")` |
 
 Skip newsletters, promotions and mailing lists. Write one signal per real email to `$B/tmp/gmail.json`:
-`{"kind", "company", "title", "req_id", "thread_url", "subject", "date" (ISO), "when" (event or interview time, ISO, only if the thread agrees on one), "deadline" (ISO), "next_action" (asks: one sentence), "area" (academic|recruiting|social|other)}`. Leave a field out when you don't know it. Then run
+`{"kind", "company", "title", "req_id", "thread_url", "subject", "date" (ISO), "when" (event or interview time, ISO, only if the thread agrees on one), "deadline" (ISO), "next_action" (asks: one sentence), "area" (academic|recruiting|social|other)}`. Leave a field out when you don't know it. A `graded` signal is only `{"kind": "graded", "subject" (the whole subject, exactly as written), "thread_url", "date"}`: the script works out which assignment it is and marks it submitted. Never read or repeat the grade itself. Then run
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py ingest $B gmail $B/tmp/gmail.json`.
 
 ## 3. Calendars
 For each non-empty id in `calendars` (personal, partiful, campusgroups, canvas, plus any extra ones the user added, such as `school`): Google Calendar `list_events` from now to 21 days ahead, save the raw result to `$B/tmp/cal-<name>.json`, then
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py ingest $B calendar $B/tmp/cal-<name>.json --source <name>`.
+Skip the `canvas` calendar when `canvas_feed_url` is set: step 3b reads the same data, fresher.
+
+## 3b. CourseWorks link (only if `canvas_feed_url` is set)
+Read the student's CourseWorks calendar link directly with the web fetch tool. The feed is long, so it comes back in pieces of about 100,000 characters, and an assignment that straddles two pieces is cut in half. Read it in **overlapping** pieces:
+- First fetch at offset 0. Each result ends with a note saying which characters it covered and the feed's total length.
+- Fetch again at offset = (end of the piece you just read) minus 5000, and repeat until a piece reaches the end of the feed. A whole term is usually three fetches.
+- Use this prompt for every piece, with today's date as YYYYMMDD: `This is part of an iCalendar feed. Output ONLY a JSON array, no prose. Include every complete VEVENT whose UID starts with "event-assignment" and whose DTSTART is on or after <today>. For each: {"uid": UID, "summary": full SUMMARY text exactly, "dtstart": DTSTART value exactly as written, "url": URL value or null}. Skip any VEVENT that is cut off at the start or end of the text. If none qualify output [].`
+- Put every piece's rows into one JSON array in `$B/tmp/feed.json` (the same assignment appearing twice is expected and fine), then run
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py ingest $B feed $B/tmp/feed.json`.
+The script cleans the titles, turns date-only due dates into 11:59pm local time, drops duplicates and links each item to its assignment page. Don't do any of that yourself, and copy `summary` and `dtstart` exactly as the feed has them.
+The link is a private key to the student's calendar: never print it in a reply, a ping or a file other than `config.json`. If a fetch fails, skip this step for this check (and read the `canvas` calendar in step 3 instead when one is set); mention it only if it failed on two checks in a row.
 
 ## 4. Job tracker
 If `job_sheet_id` is set: Google Drive `download_file_content` on it as `text/csv`, save to `$B/tmp/jobs.csv`, run `... board.py ingest $B jobs $B/tmp/jobs.csv`.
 
-## 5. CourseWorks (only if the add-on is connected)
-If the `courseworks_assignments` tool is available (it may be listed with a prefix), call it with `days_back` 14 and `days_ahead` 30, save the result to `$B/tmp/canvas.json`, run `... board.py ingest $B canvas $B/tmp/canvas.json`. If it says it isn't connected, skip it silently (the Canvas calendar feed in step 3 still gives due dates). Run this step after step 3: an assignment that both sources report is kept once, as the add-on's copy with its submission status, so a `merged` change is not news and needs no ping.
+## 5. CourseWorks add-on (older setups only)
+Setup no longer offers the add-on; this step keeps working for a board that already has it. If the `courseworks_assignments` tool is available (it may be listed with a prefix), call it with `days_back` 14 and `days_ahead` 30, save the result to `$B/tmp/canvas.json`, run `... board.py ingest $B canvas $B/tmp/canvas.json`. If it says it isn't connected, skip it silently (the CourseWorks link in step 3b still gives due dates). Run this step after steps 3 and 3b: an assignment that both sources report is kept once, as the add-on's copy with its submission status, so a `merged` change is not news and needs no ping.
 
 ## 6. Decide and tell
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py triage $B` returns `pings` and `brief_due`.

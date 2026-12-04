@@ -12,6 +12,7 @@ ping. `view` prints a compact one-line-per-item summary for the daily next steps
   board.py ingest <dir> calendar <events.json> --source personal|partiful|campusgroups|canvas (or any extra calendar name, e.g. school)
   board.py ingest <dir> jobs     <sheet.csv>     the job tracker sheet exported as CSV
   board.py ingest <dir> canvas   <rows.json>     CourseWorks add-on rows (submission status)
+  board.py ingest <dir> feed     <rows.json>     assignments read from the CourseWorks calendar link (canvas_feed_url)
   board.py triage <dir> [--now ISO]              pings due now + whether the daily brief is due
   board.py done-check <dir> [--now ISO]          record that a check finished (moves cursors)
   board.py view   <dir> [--all]                  compact lines for the daily next steps
@@ -23,7 +24,7 @@ ping. `view` prints a compact one-line-per-item summary for the daily next steps
   board.py apply-edits <dir> <edits.json>        apply Done/Snooze presses saved by the page
   board.py synced <dir> <version>                record the page's board/current version after a write
   board.py reminders <dir> [--times JSON]        calendar reminder events to create, 30 min after each check
-  board.py set    <dir> key=value ...            change config.json (page_url=..., job_sheet_id=...)
+  board.py set    <dir> key=value ...            change config.json (page_url=..., job_sheet_id=..., canvas_feed_url=...)
 
 Python 3 standard library only. Times are stored as ISO 8601 with offsets.
 """
@@ -55,6 +56,7 @@ GMAIL_KIND = {  # signal kind -> (item type, status, ping?)
     "offer": ("job", "offer", True),
     "event_registered": ("event", "registered", False),
     "ask": ("task", "open", True),
+    "graded": ("assignment", "submitted", False),  # a CourseWorks grade email: the work was handed in
 }
 DEFAULT_CONFIG = {
     "timezone": "America/New_York",
@@ -63,6 +65,7 @@ DEFAULT_CONFIG = {
     "job_focus": {"ping": ["product manag", "strateg"], "skip": ["software engineer"]},
     "calendars": {"personal": "", "partiful": "", "campusgroups": "", "canvas": ""},
     "job_sheet_id": "",
+    "canvas_feed_url": "",  # the student's CourseWorks calendar link (.ics); read directly, no Google Calendar needed
     "page_url": "",
     "interests": ["AI", "tech", "product", "VC", "recruiting"],
 }
@@ -234,6 +237,16 @@ def ingest_gmail(b, signals, now):
         thread = {"subject": s.get("subject"), "url": s.get("thread_url"), "date": s.get("date")}
         if s.get("date") and (not newest or s["date"] > newest):
             newest = s["date"]
+        if kind == "graded":
+            it = _graded_item(b, s.get("subject"))
+            if it and it.get("status") not in DONE:
+                what, item = upsert(b, {"id": it["id"], "status": "submitted",
+                                        "linked_threads": [thread] if thread["url"] else []},
+                                    now, note=f"gmail: {s.get('subject')}")
+                if what:
+                    out.append({"change": what, "id": item["id"], "title": item.get("title"),
+                                "status": item.get("status"), "ping": False})
+            continue
         base = {"status": status, "type": typ, "linked_threads": [thread] if thread["url"] else [],
                 "source": "gmail", "priority": "now" if ping else "digest"}
         if typ == "job":
@@ -313,6 +326,134 @@ def _canvas_twin(b, title, org, date, addon):
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
     return None
+
+
+GRADED_SUBJECT = re.compile(r"^\s*(?:assignment graded|submission posted)\s*:\s*(.+)$", re.I)
+
+
+def _graded_item(b, subject):
+    """The open CourseWorks assignment a grade email is about, or None.
+
+    CourseWorks subjects read "Assignment Graded: <assignment>, <course>". Assignment names can
+    hold commas, so match the board's own titles against the start of the subject, longest first."""
+    m = GRADED_SUBJECT.match(subject or "")
+    if not m:
+        return None
+    rest = _norm(m.group(1))
+    best = None
+    for it in b["items"].values():
+        if not str(it.get("id", "")).startswith("canvas-") or it.get("type") != "assignment":
+            continue
+        for title in {_norm(it.get("title")), _norm(it.get("title"), True)}:
+            if not title or not rest.startswith(title + ","):
+                continue
+            if it.get("org") and _norm(it["org"]) not in rest:
+                continue
+            if not best or len(title) > best[0]:
+                best = (len(title), it)
+    return best[1] if best else None
+
+
+def _absorb_twin(b, twin, item, keep_ping=True):
+    """Drop the calendar copy of an assignment once the same assignment is stored under its
+    CourseWorks id, and point projects and ping memory at the kept item."""
+    del b["items"][twin["id"]]
+    for p in b.get("projects", {}).values():
+        if twin["id"] in p.get("item_ids", []):
+            p["item_ids"] = [item["id"] if i == twin["id"] else i for i in p["item_ids"]]
+    pinged = b["meta"].setdefault("pinged", {})
+    if pinged.pop(twin["id"], None) and keep_ping:
+        pinged[item["id"]] = item.get("sig")  # already told the student about it
+
+
+_FEED_COURSE = re.compile(r"\s*\[([^\]]+)\]\s*$")
+_FEED_AID = re.compile(r"#assignment_(\d+)")
+_FEED_UID_AID = re.compile(r"^event-assignment-(\d+)$")
+_FEED_COURSE_ID = re.compile(r"course_(\d+)")
+_FEED_HOST = re.compile(r"^(https://[^/]+)/")
+
+
+def _feed_time(v, cfg):
+    """(ISO time in UTC, all_day) from an iCalendar DTSTART as the feed writes it."""
+    v = (v or "").strip().split(":")[-1]
+    if re.fullmatch(r"\d{8}", v):  # a date-only due date means the end of that day, local time
+        due = datetime.strptime(v, "%Y%m%d").replace(hour=23, minute=59, tzinfo=_tz(cfg))
+        return due.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), True
+    m = re.fullmatch(r"(\d{8})T(\d{6})(Z?)", v)
+    if not m:
+        return None, False
+    t = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
+    t = t.replace(tzinfo=timezone.utc if m.group(3) else _tz(cfg))
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), False
+
+
+def ingest_feed(b, rows, cfg, now, horizon_days=21):
+    """Assignments read straight from the student's CourseWorks calendar link.
+
+    Rows: {uid, summary, dtstart, url}, one per VEVENT whose uid starts "event-assignment".
+    The link is read in overlapping pieces, so the same assignment can arrive twice.
+    Due dates only: the link can't say whether something was submitted, so status never
+    moves here (the add-on, a grade email or the student does that)."""
+    out, seen = [], set()
+    until = now + timedelta(days=horizon_days)
+    flat = []
+    for r in rows or []:
+        flat.extend(r if isinstance(r, list) else [r])
+    for r in flat:
+        uid = str((r or {}).get("uid") or "")
+        if not uid.startswith("event-assignment"):
+            continue
+        url = r.get("url") or ""
+        aid = _FEED_AID.search(url) or _FEED_UID_AID.match(uid)
+        key = aid.group(1) if aid else uid
+        if key in seen:
+            continue
+        seen.add(key)
+        summary = (r.get("summary") or "").strip()
+        course = _FEED_COURSE.search(summary)
+        title = _SECTION.sub("", _FEED_COURSE.sub("", summary)).strip()
+        if not title or NOT_DELIVERABLE.search(title):
+            continue
+        date, all_day = _feed_time(r.get("dtstart"), cfg)
+        if not date:
+            continue
+        st = _now(date)
+        if st > until or st < now - timedelta(days=1):
+            continue
+        org = course.group(1).strip() if course else None
+        is_exam = bool(EXAM.search(title))
+        iid = f"canvas-a{aid.group(1)}" if aid else "canvas-" + hashlib.sha1(uid.encode()).hexdigest()[:12]
+        host, cid = _FEED_HOST.match(url), _FEED_COURSE_ID.search(url)
+        link = f"{host.group(1)}/courses/{cid.group(1)}/assignments/{aid.group(1)}" if host and cid and aid else (url or None)
+        new = {"id": iid, "title": title, "org": org, "area": "academic",
+               "type": "event" if is_exam else "assignment", "date": date,
+               "date_kind": "start" if is_exam else "due", "url": link, "source": "canvas",
+               "source_id": aid.group(1) if aid else uid,
+               "status": "registered" if is_exam else "upcoming", "priority": "digest"}
+        old = b["items"].get(iid)
+        if old and old.get("date"):
+            try:  # keep a stored time that is the same moment, or (date-only rows) the same local day:
+                was = _now(old["date"])  # the add-on knows the exact time, and rewriting it would look like a change
+                same_day = was.astimezone(_tz(cfg)).date() == st.astimezone(_tz(cfg)).date()
+                if abs(was - st) < timedelta(minutes=1) or (all_day and same_day):
+                    new.pop("date")
+            except (TypeError, ValueError):
+                pass
+        twin = None if old else _canvas_twin(b, title, org, date, addon=False)
+        if twin:  # the Google Calendar copy of the same assignment: keep what the student did to it
+            for k in ("snooze_until", "handled_at", "notes", "project"):
+                if twin.get(k):
+                    new[k] = twin[k]
+            if twin.get("status") in DONE:
+                new["status"] = twin["status"]
+        what, item = upsert(b, new, now, note="courseworks link")
+        if twin:
+            _absorb_twin(b, twin, item)
+            what = "merged"
+        if what:
+            out.append({"change": what, "id": item["id"], "title": item["title"], "date": item.get("date"),
+                        "status": item.get("status"), "ping": False})
+    return out
 
 
 DELIVERABLE = re.compile(r"quiz|problem set|homework|survey|assignment|paper|case|exam|project|memo|deliverable", re.I)
@@ -442,13 +583,7 @@ def ingest_canvas(b, rows, now):
                 new["status"] = "done"
         what, item = upsert(b, new, now, note="courseworks")
         if twin:
-            del b["items"][twin["id"]]
-            for p in b.get("projects", {}).values():
-                if twin["id"] in p.get("item_ids", []):
-                    p["item_ids"] = [item["id"] if i == twin["id"] else i for i in p["item_ids"]]
-            pinged = b["meta"].setdefault("pinged", {})
-            if pinged.pop(twin["id"], None) and not overdue:
-                pinged[item["id"]] = item.get("sig")  # already told the student about it
+            _absorb_twin(b, twin, item, keep_ping=not overdue)
             if item.get("status") in ("upcoming", "registered") and not overdue:
                 what = "merged"
         if what:
@@ -648,7 +783,8 @@ def main(argv):
         m = b["meta"]
         out = {"gmail_after": m.get("gmail_after"), "last_check_at": m.get("last_check_at"),
                "last_brief_date": m.get("last_brief_date"), "calendars": cfg.get("calendars"),
-               "job_sheet_id": cfg.get("job_sheet_id"), "page_url": cfg.get("page_url") or None,
+               "job_sheet_id": cfg.get("job_sheet_id"), "canvas_feed_url": cfg.get("canvas_feed_url") or None,
+               "page_url": cfg.get("page_url") or None,
                "page_version": m.get("page_version"), "open_items": sum(1 for i in b["items"].values() if i.get("status") not in DONE)}
     elif cmd == "ingest":
         src, path = args[2], args[3]
@@ -663,6 +799,9 @@ def main(argv):
         elif src == "canvas":
             data = json.load(open(path))
             out = ingest_canvas(b, data.get("rows", data) if isinstance(data, dict) else data, now)
+        elif src == "feed":
+            data = json.load(open(path))
+            out = ingest_feed(b, data.get("rows", data) if isinstance(data, dict) else data, cfg, now)
         else:
             print(__doc__)
             return 2
@@ -725,6 +864,8 @@ def main(argv):
                 raise SystemExit(f"Can't set {k} here; edit config.json")
             if k == "page_url" and v and not v.startswith("https://claude.ai/"):
                 raise SystemExit("page_url must be a claude.ai link")
+            if k == "canvas_feed_url" and v and not re.fullmatch(r"https://[^/\s]+/feeds/calendars/\S+\.ics", v):
+                raise SystemExit("canvas_feed_url must be the CourseWorks Calendar Feed link (https://.../feeds/calendars/....ics)")
             raw[k] = int(v) if isinstance(DEFAULT_CONFIG[k], int) else v
         cfg_path.write_text(json.dumps(raw, indent=1))
         out = {"ok": True}

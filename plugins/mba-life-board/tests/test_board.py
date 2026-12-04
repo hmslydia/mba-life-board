@@ -250,3 +250,136 @@ def test_long_calendar_ids_do_not_collide(tmp_path):
            {"id": pre + "bbb", "summary": "Two", "start": {"dateTime": "2026-12-02T10:00:00-05:00"}}]
     board.ingest_calendar(b, evs, "school", {}, now)
     assert len([i for i in b["items"] if i.startswith("cal-")]) == 2
+
+
+# ---- CourseWorks calendar link (canvas_feed_url), checked against the add-on's rows for the same day ----
+
+FEED_NOW = datetime(2026, 12, 4, 21, 46, tzinfo=timezone.utc)
+_CAL = "https://courseworks2.columbia.edu/calendar?include_contexts=course_%s&month=12&year=2026#assignment_%s"
+_BA = " (DROMB6101_003_2026_3 - Business Analytics) [Business Analytics and AI (Besbes) FA2026]"
+FEED_ROWS = [  # as read from the link in overlapping pieces: Problem Set 9 arrives twice
+    ["event-assignment-1755967", "HCA [Corporate Finance (Half-Term) (Sorin Maruster) FA2026]", "20261207T140000Z", 254330, 1755967],
+    ["event-assignment-1682678", "Lead 360: Final Action Plan Paper (Due Friday, December 4 at 9pm) [Lead: People, Teams, Organizations (Modupe Akinola) FA2026]", "20261205T020000Z", 254350, 1682678],
+    ["event-assignment-override-140521", "BA10: Efficient frontier concept check quiz" + _BA, "20261208T211000Z", 254307, 1754879],
+    ["event-assignment-1687049", "Problem Set 9 [Financial Accounting  (Syrena Shirley) FA2026]", "20261208", 254260, 1687049],
+    ["event-assignment-1687049", "Problem Set 9 [Financial Accounting  (Syrena Shirley) FA2026]", "20261208", 254260, 1687049],
+    ["event-assignment-1759435", "JCC In-Class Practice Exam [Corporate Finance (Half-Term) (Sorin Maruster) FA2026]", "20261209T230000Z", 254330, 1759435],
+    ["event-assignment-1748786", "Measuring Effectiveness Concept Check Quiz [Marketing (Mohamed Hussein) FA2026]", "20261210T130000Z", 254370, 1748786],
+    ["event-assignment-1748797", "Online Survey - Exam Questions [Marketing (Mohamed Hussein) FA2026]", "20261210T130000Z", 254370, 1748797],
+    ["event-assignment-override-140525", "BA11: Evaluations concept check quiz" + _BA, "20261210T211000Z", 254307, 1754876],
+    ["event-assignment-override-140485", "Homework 3" + _BA, "20261210T211000Z", 254307, 1754892],
+    ["event-assignment-1760153", "MBA GEE Problem Set 5 [Global Economic Environment (Conor Walsh) FA2026]", "20261212T045800Z", 254286, 1760153],
+    ["event-assignment-1752215", "Assignment #2 (Group Assignment) [Marketing (Mohamed Hussein) FA2026]", "20261211", 254370, 1752215],
+    ["event-assignment-1752216", "Optional Extra Credit for Assignment #2 (Individual) [Marketing (Mohamed Hussein) FA2026]", "20261211", 254370, 1752216],
+    ["event-assignment-1748788", "Final Exam - Fall 2026 (Remotely Proctored) [Marketing (Mohamed Hussein) FA2026]", "20261216T174500Z", 254370, 1748788],
+    ["event-assignment-1754890", "Business Analytics Final Exam [Business Analytics and AI (Besbes) FA2026]", "20261217T180000Z", 254307, 1754890],
+    ["event-calendar-event-999", "GEE12: Global Capital & Trade Flows II [Global Economic Environment (Conor Walsh) FA2026]", "20261209T140000Z", 254286, 0],
+]
+FEED_ROWS = [{"uid": u, "summary": s, "dtstart": d, "url": _CAL % (c, a)} for u, s, d, c, a in FEED_ROWS]
+ADDON = {  # assignment id -> (name, due_at) from the CourseWorks add-on at the same moment
+    1682678: ("Lead 360: Final Action Plan Paper (Due Friday, December 4 at 9pm)", "2026-12-05T02:00:00Z"),
+    1755967: ("HCA", "2026-12-07T14:00:00Z"),
+    1754879: ("BA10: Efficient frontier concept check quiz", "2026-12-08T21:10:00Z"),
+    1687049: ("Problem Set 9", "2026-12-09T04:59:59Z"),
+    1759435: ("JCC In-Class Practice Exam", "2026-12-09T23:00:00Z"),
+    1748786: ("Measuring Effectiveness Concept Check Quiz", "2026-12-10T13:00:00Z"),
+    1748797: ("Online Survey - Exam Questions", "2026-12-10T13:00:00Z"),
+    1754876: ("BA11: Evaluations concept check quiz", "2026-12-10T21:10:00Z"),
+    1754892: ("Homework 3", "2026-12-10T21:10:00Z"),
+    1760153: ("MBA GEE Problem Set 5", "2026-12-12T04:58:00Z"),
+    1752215: ("Assignment #2 (Group Assignment)", "2026-12-12T04:59:00Z"),
+    1752216: ("Optional Extra Credit for Assignment #2 (Individual)", "2026-12-12T04:59:59Z"),
+    1748788: ("Final Exam - Fall 2026 (Remotely Proctored)", "2026-12-16T17:45:00Z"),
+    1754890: ("Business Analytics Final Exam", "2026-12-17T18:00:00Z"),
+}
+
+
+class FeedTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = self.tmp.name
+        board.init(self.d)
+        self.b = board.load(self.d)
+        self.cfg = board.config(self.d)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_link_matches_the_addon_assignment_for_assignment(self):
+        out = board.ingest_feed(self.b, FEED_ROWS, self.cfg, FEED_NOW)
+        self.assertEqual(len(out), 14)  # the duplicate and the class session are dropped
+        self.assertEqual({i for i in self.b["items"]}, {f"canvas-a{a}" for a in ADDON})
+        for aid, (name, due) in ADDON.items():
+            it = self.b["items"][f"canvas-a{aid}"]
+            self.assertEqual(it["title"], name)  # course and section suffixes are cleaned off
+            gap = abs((board._now(it["date"]) - board._now(due)).total_seconds())
+            self.assertLess(gap, 60, name)  # date-only rows land at 11:59pm local, like the add-on
+        lead = self.b["items"]["canvas-a1682678"]
+        self.assertEqual(lead["org"], "Lead: People, Teams, Organizations (Modupe Akinola) FA2026")
+        self.assertEqual(lead["url"], "https://courseworks2.columbia.edu/courses/254350/assignments/1682678")
+        self.assertEqual(self.b["items"]["canvas-a1754890"]["type"], "event")  # exams are events
+        self.assertEqual(board.ingest_feed(self.b, FEED_ROWS, self.cfg, FEED_NOW), [])  # a second read is quiet
+
+    def test_link_and_addon_share_items_and_submitted_is_kept(self):
+        rows = [{"assignment_id": a, "name": n, "course": "x", "due_at": d,
+                 "html_url": "https://courseworks2.columbia.edu/courses/%s/assignments/%s" % (self._cid(a), a),
+                 "submitted": a == 1687049, "missing": False} for a, (n, d) in ADDON.items()]
+        for r in rows:  # the add-on reports the real course name
+            r["course"] = self._course(r["assignment_id"])
+        board.ingest_canvas(self.b, rows, FEED_NOW)
+        self.assertEqual(board.ingest_feed(self.b, FEED_ROWS, self.cfg, FEED_NOW), [])  # nothing changes or doubles
+        self.assertEqual(len(self.b["items"]), 14)
+        self.assertEqual(self.b["items"]["canvas-a1687049"]["status"], "submitted")
+        self.assertEqual(self.b["items"]["canvas-a1687049"]["date"], "2026-12-09T04:59:59Z")  # exact time kept
+
+    def _cid(self, aid):
+        for r in FEED_ROWS:
+            if r["url"].endswith(f"#assignment_{aid}"):
+                return r["url"].split("course_")[1].split("&")[0]
+
+    def _course(self, aid):
+        for r in FEED_ROWS:
+            if r["url"].endswith(f"#assignment_{aid}"):
+                return r["summary"].rsplit("[", 1)[1].rstrip("]")
+
+    def test_google_calendar_copy_is_absorbed(self):
+        ev = [{"id": "gcal1", "summary": "Problem Set 9 [Financial Accounting  (Syrena Shirley) FA2026]",
+               "start": {"date": "2026-12-08"}, "end": {"date": "2026-12-09"}}]
+        board.ingest_calendar(self.b, ev, "canvas", self.cfg, FEED_NOW)
+        old = next(iter(self.b["items"]))
+        self.b["items"][old]["notes"] = "started"
+        out = board.ingest_feed(self.b, FEED_ROWS[3:4], self.cfg, FEED_NOW)
+        self.assertEqual(out[0]["change"], "merged")
+        self.assertEqual(list(self.b["items"]), ["canvas-a1687049"])
+        self.assertEqual(self.b["items"]["canvas-a1687049"]["notes"], "started")
+
+    def test_link_keeps_assignments_the_calendar_title_filter_drops(self):
+        # "HCA" has no word like "case" or "assignment" in its name, so the Google Calendar path skips it
+        ev = [{"id": "gcal2", "summary": "HCA [Corporate Finance (Half-Term) (Sorin Maruster) FA2026]",
+               "start": {"dateTime": "2026-12-07T09:00:00-05:00"}, "end": {"dateTime": "2026-12-07T09:00:00-05:00"}}]
+        self.assertEqual(board.ingest_calendar(self.b, ev, "canvas", self.cfg, FEED_NOW), [])
+        self.assertEqual(board.ingest_feed(self.b, FEED_ROWS[:1], self.cfg, FEED_NOW)[0]["title"], "HCA")
+
+    def test_grade_email_marks_the_assignment_submitted(self):
+        board.ingest_feed(self.b, FEED_ROWS, self.cfg, FEED_NOW)
+        sig = lambda subj: [{"kind": "graded", "subject": subj, "thread_url": "https://mail/g", "date": "2026-12-08T22:00:00Z"}]
+        out = board.ingest_gmail(self.b, sig("Assignment Graded: BA10: Efficient frontier concept check quiz, Business Analytics and AI (Besbes) FA2026"), FEED_NOW)
+        self.assertEqual((out[0]["id"], out[0]["status"], out[0]["ping"]), ("canvas-a1754879", "submitted", False))
+        out = board.ingest_gmail(self.b, sig("Submission Posted: Problem Set 9, Financial Accounting  (Syrena Shirley) FA2026"), FEED_NOW)
+        self.assertEqual(out[0]["id"], "canvas-a1687049")
+        # "Assignment #2 (Group Assignment)" must not be taken for the extra-credit item, or the reverse
+        out = board.ingest_gmail(self.b, sig("Assignment Graded: Optional Extra Credit for Assignment #2 (Individual), Marketing (Mohamed Hussein) FA2026"), FEED_NOW)
+        self.assertEqual(out[0]["id"], "canvas-a1752216")
+        self.assertEqual(self.b["items"]["canvas-a1752215"]["status"], "upcoming")
+        # other courses, unknown assignments and announcements change nothing
+        for subj in ("Assignment Graded: Problem Set 9, Some Other Course", "Assignment Graded: Tue Dec 1st 2026, 4pm, Business Analytics and AI (Besbes) FA2026",
+                     "Review session today: Business Analytics and AI (Besbes) FA2026"):
+            self.assertEqual(board.ingest_gmail(self.b, sig(subj), FEED_NOW), [])
+
+    def test_set_accepts_only_a_calendar_feed_link(self):
+        run = lambda v: subprocess.run([sys.executable, str(ROOT / "scripts" / "board.py"), "set", self.d, "canvas_feed_url=" + v],
+                                       capture_output=True, text=True)
+        self.assertNotEqual(run("https://courseworks2.columbia.edu/courses/1").returncode, 0)
+        self.assertEqual(run("https://courseworks2.columbia.edu/feeds/calendars/user_abc123.ics").returncode, 0)
+        st = subprocess.run([sys.executable, str(ROOT / "scripts" / "board.py"), "state", self.d], capture_output=True, text=True)
+        self.assertTrue(json.loads(st.stdout)["canvas_feed_url"].endswith("user_abc123.ics"))
