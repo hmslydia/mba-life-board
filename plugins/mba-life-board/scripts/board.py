@@ -71,7 +71,7 @@ DEFAULT_CONFIG = {
     "outlook_feed_url": "",  # the student's published Outlook calendar link (.ics), read directly
     "clubs": {"starred": [], "member": []},  # CampusGroups groups, as named on the student's My Groups page
     # Shared sheets every board reads (anyone with the link can view). The student is never asked about them.
-    "job_sheet_url": "https://docs.google.com/spreadsheets/d/1ZIOzzjr2iIL5C5qSq-cqGNYnaG8EbO7Zfvwgt2i53JQ/export?format=csv&gid=472716796",
+    "job_sheet_url": "https://docs.google.com/spreadsheets/d/1ZIOzzjr2iIL5C5qSq-cqGNYnaG8EbO7Zfvwgt2i53JQ/gviz/tq?tqx=out:csv&gid=472716796",
     "events_sheet_url": "https://docs.google.com/spreadsheets/d/1hDAb8mul_iaaeEPKgnLELsy9M-WP-IxkboJnb4C5x94/gviz/tq?tqx=out:csv&gid=110537614",
     "page_url": "",
     "interests": ["AI", "tech", "product", "VC", "recruiting"],
