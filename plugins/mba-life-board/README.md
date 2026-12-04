@@ -53,3 +53,7 @@ Tests: `python3 -m unittest discover -s tests`
 
 ### What the board reads
 Gmail (read and draft only), Google Calendar, the student's own CourseWorks, Partiful and Outlook calendar links, their CampusGroups group list (read once at setup), and two shared sheets: a tech internship job list and a list of CampusGroups student events.
+
+## Changes in 0.3.7
+- Graded work due in the next 24 hours that isn't marked submitted is the first line of every check and brief, ahead of recruiting and social items, and repeats until the student replies "submitted".
+- Each check sends one phone notification when there is something to say, most urgent first, and a second one for anything due before the next check. Nothing is sent when nothing is new, or in quiet hours unless a deadline is under two hours away.

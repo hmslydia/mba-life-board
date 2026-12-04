@@ -63,10 +63,22 @@ The student never set this sheet up: don't name it in pings; a new role is just 
 Older setups only: if `job_sheet_url` is empty and `job_sheet_id` is set, Google Drive `download_file_content` on it as `text/csv`, save to `$B/tmp/jobs.csv`, and ingest that file the same way.
 
 ## 5. Decide and tell
-`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py triage $B` returns `pings` and `brief_due`.
-- One short line per ping, e.g. **Recruiting** · Stripe: interview Thu 2pm. Want me to draft your availability? Put the link in.
-- If `brief_due` is true, hand off to the `mba-life-board:planner` agent: "Write today's brief for the board in $B." Post what it returns.
-- If there are no pings and no brief, say nothing at all.
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py triage $B` returns `due_soon`, `pings`, `brief_due` and `quiet_hours`.
+
+**Graded work comes first.** `due_soon` lists every assignment due in the next 24 hours that isn't marked submitted. The board can't see CourseWorks submissions, so it says so until the student answers. When `due_soon` is not empty, the first line of the reply (and of the brief) is, for each one: **Due <time>: <title> (<course>). Not marked submitted. Reply "submitted" when it's in.** with its link. This goes ahead of recruiting, social and everything else, and it repeats on every check until the student says submitted or done (`board.py update $B <id> status=submitted`).
+
+Then:
+- One short line per ping, e.g. **Recruiting** · Stripe: interview Thu 2pm. Want me to draft your availability? Put the link in. Name new roles by company.
+- If `brief_due` is true, hand off to the `mba-life-board:planner` agent: "Write today's brief for the board in $B." Post what it returns, under any `due_soon` lines.
+- If there are no `due_soon` items, no pings and no brief, say nothing at all.
+
+**Phone notification.** If a push notification tool is available (it may be listed as `PushNotification`), send **one** push per check when there is anything to say:
+- Under 200 characters, most urgent first: `due_soon` items, then pings, naming new roles by company. Example: "DUE 9PM: Lead 360 paper not marked submitted · 2 new roles: Robinhood F&S, NVIDIA DRIVE".
+- If a `due_soon` item is due before the next scheduled check, send a second push for it alone: "DUE <time> TONIGHT: <title>. Not marked submitted."
+- No push when `due_soon` and `pings` are empty and there is no brief.
+- During `quiet_hours`, send nothing unless a `due_soon` item has `hours_left` under 2.
+- Never put a private calendar link, a grade or the body of an email in a push.
+If there is no push tool, skip this silently; the chat reply and the calendar reminders still reach the student.
 
 ## 6. Update the board page (only if `page_url` is set)
 Skip this step if nothing was ingested, applied or briefed on this check.

@@ -718,7 +718,27 @@ def triage(b, cfg, now):
                       "date": it.get("date"), "next_action": it.get("next_action"), "url": it.get("url"), "why": why})
     brief_due = (not quiet and local.hour >= cfg.get("brief_hour", 8)
                  and b["meta"].get("last_brief_date") != local.date().isoformat())
-    return {"quiet_hours": quiet, "pings": sorted(pings, key=lambda p: p.get("date") or "9"),
+    # Graded work due in the next 24 hours that isn't marked submitted. Listed on every check
+    # until it is submitted, done or snoozed, whether or not it was pinged before: the board
+    # can't see CourseWorks submissions, so it keeps saying so until the student answers.
+    due_soon = []
+    for it in b["items"].values():
+        if it.get("type") != "assignment" or it.get("status") in DONE or it.get("handled_at"):
+            continue
+        if it.get("snooze_until") and _now(it["snooze_until"]) > now:
+            continue
+        try:
+            due = _now(it["date"])
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        if now <= due <= now + timedelta(hours=24):
+            due_soon.append({"id": it["id"], "title": it.get("title"), "org": it.get("org"), "date": it["date"],
+                             "due_local": due.astimezone(tz).isoformat(timespec="minutes"),
+                             "hours_left": round((due - now).total_seconds() / 3600, 1), "url": it.get("url")})
+    due_soon.sort(key=lambda p: p["date"])
+    first = {d["id"] for d in due_soon}
+    pings = sorted(pings, key=lambda p: (p["id"] not in first, p.get("date") or "9"))
+    return {"quiet_hours": quiet, "due_soon": due_soon, "pings": pings,
             "brief_due": brief_due, "local_time": local.isoformat(timespec="minutes")}
 
 
