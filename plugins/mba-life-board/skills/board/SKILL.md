@@ -17,7 +17,7 @@ Board folder: `mba-board/` in the working folder (`$B`). Scripts: `${CLAUDE_PLUG
 - **"Make my board page"** (no page yet, or it was deleted): do step 8 of `/mba-life-board:setup`.
 - **"Remind me to check my board" / "stop the reminders" / new check times**: reminders are Google Calendar events titled "MBA Board: take a look". To add them, do step 9 of `/mba-life-board:setup`. To remove them, Google Calendar `search_events` for "MBA Board: take a look" and `delete_event` each one (the whole series), after saying how many you'll delete. When the user changes the check times, remove the old reminders and add new ones for the new times.
 - **"Check now"**: run `/mba-life-board:check`.
-- **"Connect CourseWorks" / "connect my Canvas"**: do step 4 of `/mba-life-board:setup` (ask, the one Terminal line, then test the connection).
+- **"Connect CourseWorks" / "connect my Canvas"**: do step 4 of `/mba-life-board:setup` (ask, the one line for their Mac or Windows laptop, then test the connection).
 - **"Pause" / "resume"**: pause or resume the checks with the scheduling tools if you created them (delete the pending in-chat check, or pause the recurring tasks); otherwise tell the user where to pause the task. The board stops updating while paused.
 - **"Add my calendars"**: do the "Feeds that are missing" part of step 3 of `/mba-life-board:setup`.
 
