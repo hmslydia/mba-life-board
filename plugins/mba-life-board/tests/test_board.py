@@ -393,3 +393,42 @@ class FeedTest(unittest.TestCase):
         st = json.loads(subprocess.run([sys.executable, str(ROOT / "scripts" / "board.py"), "state", self.d], capture_output=True, text=True).stdout)
         self.assertEqual(st["partiful_feed_url"], "https://calendars.partiful.com/getCalendar?id=16dd510c-0000")
         self.assertEqual(st["clubs"], {"starred": [], "member": []})
+
+    def test_partiful_link_reuses_the_google_calendar_copy(self):
+        gcal = [{"id": "_68pj6qa8elm50ripd5968u3bd1cmih2b", "summary": "Sunday Roast at Old Mates | Partiful",
+                 "start": {"dateTime": "2026-12-06T12:30:00-05:00"}, "end": {"dateTime": "2026-12-06T14:30:00-05:00"}}]
+        board.ingest_calendar(self.b, gcal, "partiful", self.cfg, FEED_NOW)
+        rows = [{"uid": "233iHulPnYiRdxkhYiDK", "summary": "Sunday Roast at Old Mates | Partiful", "dtstart": "20261206T173000Z",
+                 "dtend": "20261206T193000Z", "url": "https://partiful.com/e/233iHulPnYiRdxkhYiDK"},
+                {"uid": "SnRIUjaqseLvMWuWKoBI", "summary": "FOLLIES FALL SHOW | Partiful", "dtstart": "20261205T010000Z", "dtend": None,
+                 "url": "https://partiful.com/e/SnRIUjaqseLvMWuWKoBI"}]
+        out = board.ingest_ical(self.b, rows + rows[:1], "partiful", self.cfg, FEED_NOW)
+        items = self.b["items"]
+        self.assertEqual(len(items), 2)  # the roast is not doubled, Follies is added once
+        self.assertEqual(sorted(i["title"] for i in items.values()), ["FOLLIES FALL SHOW", "Sunday Roast at Old Mates"])
+        self.assertTrue(all(i["id"].startswith("pf-") and i["status"] == "registered" for i in items.values()))
+        self.assertEqual({o["change"] for o in out}, {"new", "changed"})
+        self.assertEqual(board.ingest_ical(self.b, rows, "partiful", self.cfg, FEED_NOW), [])
+
+    def test_outlook_link_reads_windows_time_zones_and_skips_repeats(self):
+        rows = [{"uid": "A1", "summary": "Jaya/Darwie Case", "dtstart": "TZID=Eastern Standard Time:20261207T160000",
+                 "dtend": "TZID=Eastern Standard Time:20261207T180000", "location": "", "rrule": False},
+                {"uid": "A2", "summary": "BUEC6201B Global Economic Environment", "dtstart": "TZID=Eastern Standard Time:20261207T090000",
+                 "dtend": "TZID=Eastern Standard Time:20261207T103000", "rrule": True},
+                {"uid": "A3", "summary": "Old thing", "dtstart": "TZID=Eastern Standard Time:20261022T090000"},
+                {"uid": "A4", "summary": "First round interview with Acme", "dtstart": "20261209", "rrule": False}]
+        out = board.ingest_ical(self.b, rows, "outlook", self.cfg, FEED_NOW)
+        self.assertEqual(sorted(o["title"] for o in out), ["First round interview with Acme", "Jaya/Darwie Case"])
+        case = next(i for i in self.b["items"].values() if i["title"] == "Jaya/Darwie Case")
+        self.assertEqual(board._now(case["date"]), datetime(2026, 12, 7, 21, 0, tzinfo=timezone.utc))  # 4pm New York
+        self.assertEqual(case["source"], "outlook")
+        self.assertTrue(next(o for o in out if "interview" in o["title"])["ping"])
+
+    def test_jobs_accept_rows_read_from_the_public_sheet(self):
+        rows = [{"Company": "Acme", "Job Title": "Product Manager Intern", "Location": "NYC", "Link": "https://acme.example/pm",
+                 "First Seen": "2026-12-03", "Status": "Open", "Closed On": ""}]
+        path = Path(self.d) / "jobs.json"
+        path.write_text(json.dumps(rows))
+        run = subprocess.run([sys.executable, str(ROOT / "scripts" / "board.py"), "ingest", self.d, "jobs", str(path)], capture_output=True, text=True)
+        out = json.loads(run.stdout)
+        self.assertEqual((out[0]["change"], out[0]["title"], out[0]["ping"]), ("new", "Acme: Product Manager Intern", True))

@@ -23,8 +23,8 @@ Goal: the student connects two things, signs in to up to four sites, and answers
 ## 1. Connectors
 The board needs **Gmail** and **Google Calendar**. Nothing else: no Google Drive. For each one that isn't connected, show its connect card in the chat (`SearchMcpRegistry`, then `SuggestConnectors`), one at a time, Gmail first, with one line: "Tap Connect and approve Google's screen, then come back here." Check that it answers before showing the next. Mention Customize > Connectors only if no card can be shown.
 
-## 2. Board folder
-`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py init mba-board` in the folder this task runs in. This makes `mba-board/board.json` and `mba-board/config.json`.
+## 2. Board folder (silent)
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py init mba-board` in the folder this task runs in. This only makes the files setup saves into (`mba-board/board.json`, `mba-board/config.json`); don't mention it. The board the student sees is the page made at the very end (step 8), once everything is connected.
 
 ## 3. Inbox check (no browser)
 CourseWorks and CampusGroups write to the school address. Search Gmail for `from:notifications@instructure.com newer_than:30d` and `from:mailer@campusgroups.com newer_than:30d`.
@@ -51,7 +51,7 @@ Open all four tabs straight away, in this order, then watch them (rule: act the 
 3. Each row starts with "Unstar" or "Star". **"Unstar" means the group is starred** (a favourite); "Star" means it is not. Strip that word and the trailing type ("Student Group", "Faculty and Staff").
 4. Long names are cut with "..." (for example "Columbia Student Investment Management Ass..."). Keep the text before the dots; the check matches clubs by the start of the name.
 5. Write the result into `mba-board/config.json` as `"clubs": {"starred": [...], "member": [...]}` (starred groups go only in `starred`).
-6. Tell the student the count and the starred ones, and ask one question: "Starred clubs ping you about new events; your other clubs go in the morning brief. Want to change which ones ping?" Apply what they say to `clubs` only. Never star or unstar anything on CampusGroups.
+6. Tell the student the count in one line ("Found your 35 CampusGroups groups, 7 starred") and move on. Ask nothing. The board does not filter events by club: students ask about clubs they aren't in, so every club's events stay available, and the saved list is only for "what are my clubs doing". Never star or unstar anything on CampusGroups.
 - **Fallback:** read the distinct club names from the events sheet (`events_sheet_url`) and ask the student to name theirs.
 
 ### 4c. Partiful: the calendar link
@@ -77,12 +77,10 @@ Open all four tabs straight away, in this order, then watch them (rule: act the 
 
 When the four are done, give one short summary: what is connected, what was skipped and why, and anything that still needs the student.
 
-## 5. Google Calendar
-Google Calendar `list_calendars`. Fill `calendars` in `mba-board/config.json`:
-- `personal`: the primary calendar.
-- Leave `canvas`, `partiful` and `campusgroups` **empty** when their link or source was saved in step 4: the link is fresher than Google's copy, which can lag by many hours. Use a Google copy only as the fallback named in 4a or 4c.
-- A Google calendar that is just a copy of the student's Outlook calendar: leave it out when `outlook_feed_url` is saved.
-- **Calendars that match no slot.** Never drop one silently. List them by name and ask once: "I also see <names>. Should the board read any of these?" Add each one the student wants under a short lowercase name of its own, e.g. `"family": "<calendar id>"`.
+## 5. Google Calendar (silent)
+Take everything the student has in Google Calendar, without asking. `list_calendars`, then put every calendar into `calendars` in `mba-board/config.json`: the primary one as `personal`, each other one under a short lowercase name of its own (for example `"family": "<calendar id>"`).
+The only ones to leave out are Google's copies of something step 4 already saved a direct link for, because the link is fresher and reading both would double every event: a Canvas or CourseWorks calendar when `canvas_feed_url` is saved, a Partiful calendar when `partiful_feed_url` is saved, and a copy of the student's Outlook calendar when `outlook_feed_url` is saved. Also leave out holiday and birthday calendars.
+Say one line: "Reading your Google Calendar too."
 
 ## 6 to 10. Finish
 6. **Time zone and quiet hours.** Default America/New_York, quiet 11pm to 7am, brief at 8am. Change only if the user says so.

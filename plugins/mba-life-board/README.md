@@ -47,7 +47,12 @@ Tests: `python3 -m unittest discover -s tests`
 - Calendar events from imported calendars with long ids no longer overwrite each other.
 
 ## Changes in 0.3.6
-- CourseWorks due dates come from the student's Calendar Feed link, pasted once during setup and read directly on every check. No Google Calendar subscription and no access token. A professor's change shows up on the next check instead of after Google's 12 to 24 hour refresh.
-- Assignment titles from the link are cleaned (course and section suffixes removed), date-only due dates count as 11:59pm, and each item links to its assignment page. Assignments are recognised by the feed's own type, so ones with plain names (a case called "HCA") are no longer missed.
+- Setup is browser-driven. The student connects Gmail and Google Calendar, then signs in to CourseWorks, CampusGroups, Partiful and Outlook; setup reads their calendar links, their club list and whether school email forwards to Gmail. Nothing is copied or pasted, and nothing is subscribed in Google Calendar. Every step has a paste-or-pick fallback.
+- CourseWorks, Partiful and a published Outlook calendar are read straight from their links on every check, so a change shows up on the next check instead of after Google's 12 to 24 hour refresh.
+- CourseWorks titles are cleaned (course and section suffixes removed), date-only due dates count as 11:59pm, and each item links to its assignment page. Assignments are recognised by the feed's own type, so ones with plain names (a case called "HCA") are no longer missed.
 - A CourseWorks "Assignment Graded" or "Submission Posted" email marks that assignment submitted. The board never reads the grade.
+- The tech job list and the all-clubs event list are shared sheets built into the board and read through their public links. Google Drive is no longer needed, and setup asks nothing about recruiting.
 - Setup no longer offers the access-token add-on. The board can't see submissions directly: it reminds before each deadline and the student replies "submitted".
+
+### What the board reads
+Gmail (read and draft only), Google Calendar, the student's own CourseWorks, Partiful and Outlook calendar links, their CampusGroups group list (read once at setup), and two shared sheets: a tech internship job list and a list of CampusGroups student events.

@@ -17,17 +17,13 @@ It also shows up in the Claude desktop app, because plugins belong to your accou
 
 ## 2. Connect Gmail and Google Calendar
 
-On claude.ai, open **Customize > Connectors** and connect **Gmail** and **Google Calendar** with your school Google account. Connect **Google Drive** too if you track jobs in a Google Sheet.
+On claude.ai, open **Customize > Connectors** and connect **Gmail** and **Google Calendar**.
 
 The board only reads your mail and creates drafts. It never sends, labels, archives or deletes email.
 
-## 3. Have your CourseWorks calendar link ready
+## 3. Be ready to sign in
 
-In CourseWorks, open **Calendar**, then **Calendar Feed**, and copy the link. Setup will ask you to paste it. This is how the board learns your due dates, and it picks up a professor's changes on the next check.
-
-The link is read-only, but anyone who has it can see your CourseWorks calendar, so only paste it into your own board chat.
-
-If you use Partiful or CampusGroups, add those calendar links to Google Calendar on the web: next to **Other calendars** press **+**, choose **From URL**, and paste.
+During setup Claude opens CourseWorks, CampusGroups, Partiful and Outlook in a browser inside the Claude desktop app. You sign in to each one (UNI and Duo, your Partiful phone code, your Microsoft sign-in) and Claude does the rest: it finds your calendar links and your clubs and checks that school email reaches Gmail. You don't copy or paste anything, and Claude never sees your passwords.
 
 ## 4. Start the board
 
@@ -40,7 +36,7 @@ If you use Partiful or CampusGroups, add those calendar links to Google Calendar
    ```
    As you type the slash, Claude shows a menu; you can also pick **mba-life-board:setup** from it.
 
-Claude finds your calendars, asks for your job tracker sheet if you have one, asks which roles should ping you right away (for example product or strategy), and offers a calendar reminder after each check. It also schedules the checks for you: 8am, 1pm and 6pm on weekdays and 10am on weekends, unless you pick other times. The checks run even when your laptop is closed, and you can pause or change them under **Scheduled** in the sidebar.
+Claude asks you to connect Gmail and Google Calendar, opens the four sites for you to sign in to, and offers a calendar reminder after each check. It also schedules the checks for you: 8am, 1pm and 6pm on weekdays and 10am on weekends, unless you pick other times. The checks run even when your laptop is closed, and you can pause or change them under **Scheduled** in the sidebar.
 
 You get your first brief and a link to your own board page. Pin that page so it's one tap away.
 

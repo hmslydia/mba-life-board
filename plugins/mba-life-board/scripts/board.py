@@ -10,9 +10,10 @@ ping. `view` prints a compact one-line-per-item summary for the daily next steps
   board.py state  <dir>                          cursors the check needs (gmail_after, ...)
   board.py ingest <dir> gmail    <signals.json>  signals the model pulled from Gmail
   board.py ingest <dir> calendar <events.json> --source personal|partiful|campusgroups|canvas (or any extra calendar name, e.g. school)
-  board.py ingest <dir> jobs     <sheet.csv>     the job tracker sheet exported as CSV
+  board.py ingest <dir> jobs     <sheet.csv|rows.json>  the job sheet as CSV, or rows read from its public link
   board.py ingest <dir> canvas   <rows.json>     CourseWorks add-on rows (submission status)
   board.py ingest <dir> feed     <rows.json>     assignments read from the CourseWorks calendar link (canvas_feed_url)
+  board.py ingest <dir> ical     <rows.json> --source partiful|outlook   events read from a Partiful or Outlook calendar link
   board.py triage <dir> [--now ISO]              pings due now + whether the daily brief is due
   board.py done-check <dir> [--now ISO]          record that a check finished (moves cursors)
   board.py view   <dir> [--all]                  compact lines for the daily next steps
@@ -391,6 +392,90 @@ def _feed_time(v, cfg):
     t = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
     t = t.replace(tzinfo=timezone.utc if m.group(3) else _tz(cfg))
     return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), False
+
+
+_WINDOWS_TZ = {  # Outlook writes Windows zone names in its feed
+    "eastern standard time": "America/New_York", "central standard time": "America/Chicago",
+    "mountain standard time": "America/Denver", "pacific standard time": "America/Los_Angeles",
+    "gmt standard time": "Europe/London", "w. europe standard time": "Europe/Berlin",
+    "china standard time": "Asia/Shanghai", "india standard time": "Asia/Kolkata",
+    "tokyo standard time": "Asia/Tokyo", "utc": "UTC",
+}
+
+
+def _ical_time(v, cfg):
+    """A Google-Calendar-style time ({"dateTime": ISO} or {"date": day}) from an iCalendar
+    DTSTART/DTEND as a feed writes it: 20261205T010000Z, 20261208, or
+    TZID=Eastern Standard Time:20261207T123000. None if it can't be read."""
+    v = (v or "").strip()
+    if not v:
+        return None
+    zone, _, stamp = v.rpartition(":")
+    stamp = stamp.strip()
+    if re.fullmatch(r"\d{8}", stamp):
+        return {"date": f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:]}"}
+    m = re.fullmatch(r"(\d{8})T(\d{6})(Z?)", stamp)
+    if not m:
+        return None
+    t = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
+    if m.group(3):
+        tz = timezone.utc
+    else:
+        tz = _tz(cfg)
+        name = re.search(r"TZID=([^;:]+)", zone)
+        if name:
+            try:
+                from zoneinfo import ZoneInfo
+                raw = name.group(1).strip().strip('"')
+                tz = ZoneInfo(_WINDOWS_TZ.get(raw.lower(), raw))
+            except Exception:
+                pass
+    return {"dateTime": t.replace(tzinfo=tz).isoformat()}
+
+
+def ingest_ical(b, rows, source, cfg, now):
+    """Events read straight from a calendar link (Partiful's calendar-sync link, a published
+    Outlook calendar). Rows: {uid, summary, dtstart, dtend?, location?, url?, rrule?}.
+
+    The link is read in overlapping pieces, so an event can arrive twice. A board that used to
+    read the same calendar through Google Calendar already holds these events under Google's
+    ids; an event with the same title and start time keeps that item instead of doubling."""
+    prefix = "pf-" if source == "partiful" else "cal-"
+    known = [i for i in b["items"].values()
+             if str(i.get("id", "")).startswith(prefix) and i.get("date") and i.get("source_id")]
+
+    def key(title, date):
+        try:
+            return _norm(re.sub(r"\s*\|\s*Partiful\s*$", "", title or "")), _now(date)
+        except (TypeError, ValueError):
+            return None, None
+
+    events, seen = [], set()
+    flat = []
+    for r in rows or []:
+        flat.extend(r if isinstance(r, list) else [r])
+    for r in flat:
+        uid = str((r or {}).get("uid") or "").strip()
+        start = _ical_time(r.get("dtstart"), cfg) if uid else None
+        if not start or uid in seen:
+            continue
+        seen.add(uid)
+        title = (r.get("summary") or "").strip()
+        if source == "partiful":
+            title = re.sub(r"\s*\|\s*Partiful\s*$", "", title)
+        e = {"id": uid, "summary": title, "start": start, "end": _ical_time(r.get("dtend"), cfg) or start,
+             "htmlLink": r.get("url") or None}
+        if r.get("rrule"):
+            e["recurringEventId"] = uid  # repeating classes and holds: same rule as Google Calendar events
+        when = start.get("dateTime") or start["date"] + "T00:00:00"
+        t, d = key(title, when)
+        for it in known:  # the Google Calendar copy of this event, if the board has one
+            t2, d2 = key(it.get("title"), it["date"])
+            if t and t == t2 and d2 and abs(d2 - d) <= timedelta(minutes=5):
+                e["id"] = it["source_id"]
+                break
+        events.append(e)
+    return ingest_calendar(b, events, "partiful" if source == "partiful" else source, cfg, now)
 
 
 def ingest_feed(b, rows, cfg, now, horizon_days=21):
@@ -803,13 +888,21 @@ def main(argv):
             data = json.load(open(path))
             out = ingest_calendar(b, data.get("events", data) if isinstance(data, dict) else data, source, cfg, now)
         elif src == "jobs":
-            out = ingest_jobs(b, list(csv.DictReader(open(path, encoding="utf-8-sig"))), cfg, now)
+            if path.endswith(".json"):  # rows read from the shared sheet's public link
+                data = json.load(open(path))
+                rows = data.get("rows", data) if isinstance(data, dict) else data
+            else:
+                rows = list(csv.DictReader(open(path, encoding="utf-8-sig")))
+            out = ingest_jobs(b, rows, cfg, now)
         elif src == "canvas":
             data = json.load(open(path))
             out = ingest_canvas(b, data.get("rows", data) if isinstance(data, dict) else data, now)
         elif src == "feed":
             data = json.load(open(path))
             out = ingest_feed(b, data.get("rows", data) if isinstance(data, dict) else data, cfg, now)
+        elif src == "ical":
+            data = json.load(open(path))
+            out = ingest_ical(b, data.get("rows", data) if isinstance(data, dict) else data, source, cfg, now)
         else:
             print(__doc__)
             return 2
