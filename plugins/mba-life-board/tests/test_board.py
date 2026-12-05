@@ -402,3 +402,18 @@ class FeedTest(unittest.TestCase):
         run = subprocess.run([sys.executable, str(ROOT / "scripts" / "board.py"), "ingest", self.d, "jobs", str(path)], capture_output=True, text=True)
         out = json.loads(run.stdout)
         self.assertEqual((out[0]["change"], out[0]["title"], out[0]["ping"]), ("new", "Acme: Product Manager Intern", True))
+
+    def test_due_soon_lists_unsubmitted_graded_work_first_until_it_is_submitted(self):
+        board.ingest_feed(self.b, FEED_ROWS, self.cfg, FEED_NOW)  # 4:46pm New York on Dec 4
+        self.b["items"]["job-x"] = {"id": "job-x", "type": "job", "status": "interviewing", "priority": "now",
+                                    "title": "PM Intern", "org": "Acme", "area": "recruiting", "sig": "s"}
+        tri = board.triage(self.b, self.cfg, FEED_NOW)
+        self.assertEqual([d["id"] for d in tri["due_soon"]], ["canvas-a1682678"])  # the Lead paper, due 9pm
+        self.assertEqual(tri["due_soon"][0]["hours_left"], 4.2)
+        self.assertEqual(tri["pings"][0]["id"], "canvas-a1682678")  # ahead of recruiting
+        board.done_check(self.b, self.cfg, FEED_NOW, [p["id"] for p in tri["pings"]])
+        again = board.triage(self.b, self.cfg, FEED_NOW)
+        self.assertEqual(again["pings"], [])  # already pinged...
+        self.assertEqual(len(again["due_soon"]), 1)  # ...but still listed until the student answers
+        self.b["items"]["canvas-a1682678"]["status"] = "submitted"
+        self.assertEqual(board.triage(self.b, self.cfg, FEED_NOW)["due_soon"], [])

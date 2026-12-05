@@ -58,15 +58,27 @@ Read each link directly with the web fetch tool. A long feed comes back in piece
 The links are private keys to the student's calendars: never print one in a reply, a ping or a file other than `config.json`. If a link can't be read, skip it for this check (and read its Google calendar in step 3 instead when one is set); mention it only if it failed on two checks in a row, and then say "run setup for <site> again".
 
 ## 4. Job list
-If `job_sheet_url` is set, read it with the web fetch tool; no Google Drive is needed. If the result says the address redirects, fetch the redirect address it gives with the same prompt. Prompt, with <since> = the date of `last_check_at` minus 3 days (no earlier check: today minus 14 days): `This is CSV. Output ONLY a JSON array, no prose. Include every row whose "First Seen" is on or after <since>, and every row whose "Closed On" is on or after <since>. For each row give an object with exactly these keys, values copied exactly: "Company", "Job Title", "Location", "Link", "First Seen", "Status", "Closed On". If none qualify output [].` Save to `$B/tmp/jobs.json`, then `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py ingest $B jobs $B/tmp/jobs.json`.
+If `job_sheet_url` is set, read it with the web fetch tool; no Google Drive or Google Sheets connection is needed, and a student may not have one. If the fetch fails, try once more; if the address contains `/export?format=csv&gid=`, retry with that part changed to `/gviz/tq?tqx=out:csv&gid=` (one hop, no redirect); if a result says the address redirects, fetch the redirect address it gives with the same prompt. Only if all of that fails, and a Google Sheets or Drive connector happens to be connected, read the sheet through it. If nothing works, skip the job list for this check. Prompt, with <since> = the date of `last_check_at` minus 3 days (no earlier check: today minus 14 days): `This is CSV. Output ONLY a JSON array, no prose. Include every row whose "First Seen" is on or after <since>, and every row whose "Closed On" is on or after <since>. For each row give an object with exactly these keys, values copied exactly: "Company", "Job Title", "Location", "Link", "First Seen", "Status", "Closed On". If none qualify output [].` Save to `$B/tmp/jobs.json`, then `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py ingest $B jobs $B/tmp/jobs.json`.
 The student never set this sheet up: don't name it in pings; a new role is just "New role: <company>: <title>".
 Older setups only: if `job_sheet_url` is empty and `job_sheet_id` is set, Google Drive `download_file_content` on it as `text/csv`, save to `$B/tmp/jobs.csv`, and ingest that file the same way.
 
 ## 5. Decide and tell
-`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py triage $B` returns `pings` and `brief_due`.
-- One short line per ping, e.g. **Recruiting** · Stripe: interview Thu 2pm. Want me to draft your availability? Put the link in.
-- If `brief_due` is true, hand off to the `mba-life-board:planner` agent: "Write today's brief for the board in $B." Post what it returns.
-- If there are no pings and no brief, say nothing at all.
+`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py triage $B` returns `due_soon`, `pings`, `brief_due` and `quiet_hours`.
+
+**Graded work comes first.** `due_soon` lists every assignment due in the next 24 hours that isn't marked submitted. The board can't see CourseWorks submissions, so it says so until the student answers. When `due_soon` is not empty, the first line of the reply (and of the brief) is, for each one: **Due <time>: <title> (<course>). Not marked submitted. Reply "submitted" when it's in.** with its link. This goes ahead of recruiting, social and everything else, and it repeats on every check until the student says submitted or done (`board.py update $B <id> status=submitted`).
+
+Then:
+- One short line per ping, e.g. **Recruiting** · Stripe: interview Thu 2pm. Want me to draft your availability? Put the link in. Name new roles by company.
+- If `brief_due` is true, hand off to the `mba-life-board:planner` agent: "Write today's brief for the board in $B." Post what it returns, under any `due_soon` lines.
+- If there are no `due_soon` items, no pings and no brief, say nothing at all.
+
+**Phone notification.** If a push notification tool is available (it may be listed as `PushNotification`), send **one** push per check when there is anything to say:
+- Under 200 characters, most urgent first: `due_soon` items, then pings, naming new roles by company. Example: "DUE 9PM: Lead 360 paper not marked submitted · 2 new roles: Robinhood F&S, NVIDIA DRIVE".
+- If a `due_soon` item is due before the next scheduled check, send a second push for it alone: "DUE <time> TONIGHT: <title>. Not marked submitted."
+- No push when `due_soon` and `pings` are empty and there is no brief.
+- During `quiet_hours`, send nothing unless a `due_soon` item has `hours_left` under 2.
+- Never put a private calendar link, a grade or the body of an email in a push.
+If there is no push tool, skip this silently; the chat reply and the calendar reminders still reach the student.
 
 ## 6. Update the board page (only if `page_url` is set)
 Skip this step if nothing was ingested, applied or briefed on this check.

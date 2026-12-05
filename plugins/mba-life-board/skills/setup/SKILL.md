@@ -27,16 +27,17 @@ The board needs **Gmail** and **Google Calendar**. Nothing else: no Google Drive
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py init mba-board` in the folder this task runs in. This only makes the files setup saves into (`mba-board/board.json`, `mba-board/config.json`); don't mention it. The board the student sees is the page made at the very end (step 8), once everything is connected.
 
 ## 3. Inbox check (no browser)
-CourseWorks and CampusGroups write to the school address. Search Gmail for `from:notifications@instructure.com newer_than:30d` and `from:mailer@campusgroups.com newer_than:30d`.
-- **Both found:** school mail is reaching Gmail. Remember this; in 4d you only read the forwarding page to confirm.
-- **Either missing:** remember which. 4d will look at forwarding and, for CourseWorks, tell the student to turn on Grading and Announcement emails under CourseWorks > Account > Notifications.
+CourseWorks and CampusGroups write to the school address. Search Gmail for `from:notifications@instructure.com newer_than:30d` and `from:mailer@campusgroups.com newer_than:30d`, and remember which were found.
+This check never replaces the Outlook step. **Always open Outlook in step 4**, whatever this finds: Outlook also holds the student's school calendar, and the forwarding page is the only place that shows where mail is going. What this check changes is only what you say in 4d:
+- **Both found:** school mail is reaching Gmail; in 4d confirm it on the forwarding page.
+- **Either missing:** in 4d, forwarding is the likely cause. For CourseWorks, also tell the student to turn on Grading and Announcement emails under CourseWorks > Account > Notifications.
 
 ## 4. The four sites
 Use the browser the session offers (the Claude desktop app's built-in browser, else Claude in Chrome). Its sign-ins are separate from the student's own browser, so expect every site to start signed out.
 
 Say this once, then open the sites: "I'm opening CourseWorks, CampusGroups, Partiful and Outlook. Sign in on each tab and I'll take it from there. I only read: your calendar links, your club list and whether school email forwards to Gmail. I'll ask before changing anything."
 
-Open all four tabs straight away, in this order, then watch them (rule: act the moment a page is ready). The Columbia sign-in for CourseWorks also signs CampusGroups in, so do those two back to back while the session is fresh. Partiful and Outlook each have their own sign-in. If the browser pane is hidden, tell the student how to show it (in the desktop app: Cmd+Shift+B or Ctrl+Shift+B, or the globe icon).
+Open all four tabs straight away, in this order, then watch them (rule: act the moment a page is ready). **All four, every time:** never skip a site because an earlier step seemed to cover it (mail already arriving in Gmail does not make Outlook optional; a busy Google Calendar does not either). The only reason to leave one out is the student saying they don't use it. The Columbia sign-in for CourseWorks also signs CampusGroups in, so do those two back to back while the session is fresh. Partiful and Outlook each have their own sign-in. If the browser pane is hidden, tell the student how to show it (in the desktop app: Cmd+Shift+B or Ctrl+Shift+B, or the globe icon).
 
 ### 4a. CourseWorks: the calendar link
 1. Open `https://courseworks2.columbia.edu/calendar`. Signed out, it lands on Columbia's sign-in page (`cas.columbia.edu`); wait there.
@@ -68,14 +69,14 @@ Open all four tabs straight away, in this order, then watch them (rule: act the 
 2. **Forwarding.** Once the settings page shows, read it. "Email is being forwarded to <address>" means it is on: check the address is the Gmail account that is connected, and say so. If forwarding is off:
    - Step 3 found the mail in Gmail anyway: say nothing more.
    - Step 3 found mail missing: ask, "Your school email isn't forwarding to Gmail, so I can't see CourseWorks and CampusGroups emails. Turn on forwarding to <the connected Gmail address>, keeping a copy in Outlook?" Only on a clear yes: switch on **Enable forwarding**, enter that address, tick **Keep a copy of forwarded messages**, save, and read the page again to confirm. If the school blocks it, say so and go on.
-3. **Calendar.** Ask which calendar they actually use only if you can't tell: if step 5 finds a busy Google Calendar and the Outlook one is nearly empty, skip publishing. Otherwise open `https://outlook.cloud.microsoft/calendar/options/calendar/SharedCalendars` and look at **Publish a calendar**:
+3. **Calendar.** Always do this, even when the student also uses Google Calendar: school meetings and invitations land in Outlook first, and Google's copy of it can run many hours behind. Open `https://outlook.cloud.microsoft/calendar/options/calendar/SharedCalendars` and look at **Publish a calendar**:
    - A line starting **"ICS:"** is already there: the calendar is published. Read that link (it ends `calendar.ics`).
-   - No link yet: ask, "To read your Outlook calendar I need to publish it as a private link. Anyone who had the link could see your events, and I'll store it only in your board. Publish it?" Only on a clear yes: choose **Calendar**, permission **Can view all details**, press **Publish**, then read the ICS link.
-   - Save it: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py set mba-board outlook_feed_url=<link>` and test it with one read (it is long: read it in overlapping pieces, as for CourseWorks).
+   - No link yet: ask, "To read your Outlook calendar I need to publish it as a private link. Anyone who had the link could see your events, and I'll store it only in your board. Publish it?" Only on a clear yes: choose **Calendar**, permission **Can view all details**, press **Publish**, then read the ICS link. On a no, go on without it.
+   - Save it: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/board.py set mba-board outlook_feed_url=<link>` and test it with one read (it is long: read it in overlapping pieces, as for CourseWorks). Tell the student how many events it holds in the next three weeks.
 4. **Calendars added into Outlook are not in that link.** Outlook publishes only the main calendar: meetings the student accepted or created are included; calendars they subscribed to (CourseWorks, CampusGroups, Partiful, a club) are not. CourseWorks and Partiful are already covered by 4a and 4c. If the Outlook calendar list shows other added calendars, name them and ask once: "Want any of these on your board? I'd need the original link for each." Save each one the student gives under its own name in `calendars` or as an extra feed; otherwise leave it.
-- **Fallback:** no Outlook sign-in or the student doesn't use Outlook: rely on step 3 for mail and step 5 for the calendar.
+- **Fallback:** only if the student says they don't use Outlook, or can't sign in after you've waited: rely on step 3 for mail and step 5 for the calendar, and say that Outlook was skipped and why.
 
-When the four are done, give one short summary: what is connected, what was skipped and why, and anything that still needs the student.
+When the four are done, give one short summary with a line for each of the four sites: what was read and saved, or that it was skipped and why. A site must never be missing from this summary.
 
 ## 5. Google Calendar (silent)
 Take everything the student has in Google Calendar, without asking. `list_calendars`, then put every calendar into `calendars` in `mba-board/config.json`: the primary one as `personal`, each other one under a short lowercase name of its own (for example `"family": "<calendar id>"`).
