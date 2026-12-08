@@ -26,6 +26,16 @@ ping. `view` prints a compact one-line-per-item summary for the daily next steps
   board.py synced <dir> <version>                record the page's board/current version after a write
   board.py reminders <dir> [--times JSON]        calendar reminder events to create, 30 min after each check
   board.py set    <dir> key=value ...            change config.json (page_url=..., canvas_feed_url=..., partiful_feed_url=..., outlook_feed_url=...)
+  board.py text   <dir>                          write <dir>/move-to-text.html: the page that moves this board to the text number
+  board.py notes-page <dir>                      write <dir>/notes-page.html: the empty notes page the text assistant keeps
+                                                 facts, photos and documents in (publish it, then set notes_url=...)
+  board.py claude-task <dir> [first name] [--from-old FILE]
+                                                 prepare the student's own Claude task: writes its instructions to a file
+                                                 and prints what to fill in (never the reply key). --from-old reuses the key
+                                                 found in a saved copy of the task's current instructions (an update, no new setup text)
+  board.py claude-task-id <dir> <trig_...>       record the task's id once it has been created
+  board.py text-offered <dir>                    record that the move to text was offered (it is offered once)
+  board.py text-done <dir>                       record that the student moved to text, and remove the page file
 
 Python 3 standard library only. Times are stored as ISO 8601 with offsets.
 """
@@ -41,6 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import match_jobs  # noqa: E402
+import text_move  # noqa: E402
 
 TRACKS = {
     "job": ["discovered", "interested", "applied", "assessment", "interviewing", "offer", "rejected", "dropped"],
@@ -75,7 +86,23 @@ DEFAULT_CONFIG = {
     "events_sheet_url": "https://docs.google.com/spreadsheets/d/1hDAb8mul_iaaeEPKgnLELsy9M-WP-IxkboJnb4C5x94/gviz/tq?tqx=out:csv&gid=110537614",
     "page_url": "",
     "interests": ["AI", "tech", "product", "VC", "recruiting"],
+    # The board's text number. A student who moves there texts it instead of opening Claude. Empty turns the offer off.
+    "text_number": "+16193403237",
+    "text_moved_at": "",  # set once the student has moved to the text number
+    "text_server": "https://aoeyfqryydxycqlmwbhd.supabase.co/functions/v1",  # where the text number's server lives
+    "notes_url": "",  # the student's private "MBA Board notes" artifact, kept up by their text assistant
 }
+TEXT_TEMPLATE = Path(__file__).resolve().parent.parent / "page" / "text-page.html"
+TEXT_PAGE = "move-to-text.html"
+CLAUDE_PROMPT_TEMPLATE = Path(__file__).resolve().parent.parent / "page" / "claude-task-prompt.txt"
+CLAUDE_PROMPT = "claude-task-prompt.txt"
+CLAUDE_TASK_NAME = "MBA Board text reply"
+NOTES_TEMPLATE = Path(__file__).resolve().parent.parent / "page" / "notes-page.html"
+NOTES_PAGE = "notes-page.html"
+NOTES_TITLE = "MBA Board notes"
+NOTES_URL_RE = r"https://claude\.ai/(?:code/)?artifact/[A-Za-z0-9_-]{8,80}"
+# Installed once into the task's cloud environment and cached there, so iPhone photos (HEIC) open without a wait.
+CLAUDE_SETUP_SCRIPT = "#!/bin/bash\npip install -q pillow-heif || pip install -q --break-system-packages pillow-heif || true\n"
 REMINDER_TITLE = "MBA Board:"  # prefix of the calendar reminders setup creates; never a board item
 REMINDER_LAG_MIN = 30  # reminders go off this long after each scheduled check
 
@@ -738,8 +765,11 @@ def triage(b, cfg, now):
     due_soon.sort(key=lambda p: p["date"])
     first = {d["id"] for d in due_soon}
     pings = sorted(pings, key=lambda p: (p["id"] not in first, p.get("date") or "9"))
-    return {"quiet_hours": quiet, "due_soon": due_soon, "pings": pings,
-            "brief_due": brief_due, "local_time": local.isoformat(timespec="minutes")}
+    # The move to the text number is offered once, alongside a brief, to a board that hasn't moved.
+    text_offer = bool(brief_due and cfg.get("text_number") and not cfg.get("text_moved_at")
+                      and not b["meta"].get("text_offered_at"))
+    return {"quiet_hours": quiet, "due_soon": due_soon, "pings": pings, "brief_due": brief_due,
+            "text_offer": text_offer, "local_time": local.isoformat(timespec="minutes")}
 
 
 def done_check(b, cfg, now, pinged_ids=()):
@@ -898,6 +928,7 @@ def main(argv):
                "partiful_feed_url": cfg.get("partiful_feed_url") or None, "outlook_feed_url": cfg.get("outlook_feed_url") or None,
                "clubs": cfg.get("clubs"), "job_sheet_url": cfg.get("job_sheet_url"), "events_sheet_url": cfg.get("events_sheet_url"),
                "page_url": cfg.get("page_url") or None,
+               "text_number": cfg.get("text_number") or None, "text_moved_at": cfg.get("text_moved_at") or None, "notes_url": cfg.get("notes_url") or None,
                "page_version": m.get("page_version"), "open_items": sum(1 for i in b["items"].values() if i.get("status") not in DONE)}
     elif cmd == "ingest":
         src, path = args[2], args[3]
@@ -985,6 +1016,10 @@ def main(argv):
                 raise SystemExit(f"Can't set {k} here; edit config.json")
             if k == "page_url" and v and not v.startswith("https://claude.ai/"):
                 raise SystemExit("page_url must be a claude.ai link")
+            if k == "notes_url" and v:
+                v = v.split("?")[0].split("#")[0]
+                if not re.fullmatch(NOTES_URL_RE, v):
+                    raise SystemExit("notes_url must be the notes page's claude.ai artifact link")
             if k == "partiful_feed_url" and v:
                 v = re.sub(r"^webcal://", "https://", v)
                 if not re.fullmatch(r"https://calendars\.partiful\.com/getCalendar\?id=[\w-]+", v):
@@ -993,9 +1028,93 @@ def main(argv):
                 raise SystemExit("outlook_feed_url must be the ICS link from Outlook's Publish a calendar setting")
             if k == "canvas_feed_url" and v and not re.fullmatch(r"https://[^/\s]+/feeds/calendars/\S+\.ics", v):
                 raise SystemExit("canvas_feed_url must be the CourseWorks Calendar Feed link (https://.../feeds/calendars/....ics)")
+            if k == "text_number" and v and not re.fullmatch(r"\+\d{8,15}", v):
+                raise SystemExit("text_number must look like +16195550123")
             raw[k] = int(v) if isinstance(DEFAULT_CONFIG[k], int) else v
         cfg_path.write_text(json.dumps(raw, indent=1))
         out = {"ok": True}
+    elif cmd == "text":
+        if not cfg.get("text_number"):
+            raise SystemExit("No text number is set for this board")
+        code, carried, left_out = text_move.build(text_move.gather(b, cfg, now), claude=cfg.get("claude"))
+        path = Path(d) / TEXT_PAGE
+        path.write_text(text_move.render(TEXT_TEMPLATE.read_text(), cfg["text_number"], code, carried, left_out))
+        b["meta"]["text_offered_at"] = b["meta"].get("text_offered_at") or _iso(now)
+        save(d, b)
+        # The code itself is never printed: it holds the student's calendar links.
+        out = {"ok": True, "path": str(path), "number": text_move.pretty_number(cfg["text_number"]),
+               "carried": text_move.carried_lines(carried), "left_out": left_out}
+    elif cmd == "notes-page":
+        path = Path(d) / NOTES_PAGE
+        path.write_text(NOTES_TEMPLATE.read_text())
+        out = {"ok": True, "path": str(path), "title": NOTES_TITLE, "notes_url": cfg.get("notes_url") or None}
+    elif cmd == "claude-task":
+        # The student's texts are answered by a scheduled task in their own Claude account.
+        # A reply key is made here. It goes only into the task's instructions (written to a file, never printed);
+        # the server is told its hash through the setup text.
+        import secrets as _secrets
+        from urllib.parse import urlparse
+        server = (cfg.get("text_server") or "").rstrip("/")
+        if not re.fullmatch(r"https://[a-z0-9.-]+(/[\w./-]*)?", server):
+            raise SystemExit("text_server is not set")
+        notes_url = cfg.get("notes_url") or ""
+        if not re.fullmatch(NOTES_URL_RE, notes_url):
+            raise SystemExit("Make the notes page first: board.py notes-page, publish it, then board.py set <dir> notes_url=<its link>")
+        old_file = _flag(args, "--from-old", None)
+        words = [x for x in args[2:] if not x.startswith("--")]
+        cfg_path = Path(d) / "config.json"
+        raw = json.loads(cfg_path.read_text())
+        had = raw.get("claude") or {}
+        if old_file:
+            # An update: the task already exists and the server already knows its key's fingerprint.
+            # Take the key from a saved copy of the task's current instructions, so no new setup text is needed.
+            found = set(re.findall(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", Path(old_file).read_text()))
+            if had.get("reply_hash"):
+                found = {k for k in found if hashlib.sha256(f"reply:{k}".encode()).hexdigest() == had["reply_hash"]}
+            if len(found) != 1:
+                raise SystemExit("Couldn't find this board's reply key in that file. Save the task's current instructions to it, whole, and try again.")
+            key = found.pop()
+            Path(old_file).unlink(missing_ok=True)  # it holds the reply key
+        else:
+            key = _secrets.token_hex(32)
+        name = re.sub(r"[^\w .'-]", "", " ".join(words).strip())[:40] or had.get("name") or "the student"
+        prompt = (CLAUDE_PROMPT_TEMPLATE.read_text()
+                  .replace("__NAME__", name).replace("__TZ__", cfg.get("timezone") or "America/New_York")
+                  .replace("__KEY__", key).replace("__REPLY_URL__", f"{server}/board-claude/reply")
+                  .replace("__MEDIA_URL__", f"{server}/board-claude/media").replace("__NOTES_URL__", notes_url))
+        path = Path(d) / CLAUDE_PROMPT
+        path.write_text(prompt)
+        raw["claude"] = {"reply_hash": hashlib.sha256(f"reply:{key}".encode()).hexdigest(),
+                         "name": "" if name == "the student" else name,
+                         "trig": had.get("trig", "") if old_file else "", "made_at": _iso(now)}
+        cfg_path.write_text(json.dumps(raw, indent=1))
+        out = {"ok": True, "task_name": CLAUDE_TASK_NAME, "instructions_file": str(path), "update": bool(old_file),
+               "connectors": ["Gmail", "Google Calendar"], "allow_domain": urlparse(server).hostname,
+               "setup_script": CLAUDE_SETUP_SCRIPT}
+    elif cmd == "claude-task-id":
+        trig = (args[2] if len(args) > 2 else "").strip()
+        if not re.fullmatch(r"trig_[A-Za-z0-9]{10,40}", trig):
+            raise SystemExit("That isn't a task id. It looks like trig_ followed by letters and digits.")
+        cfg_path = Path(d) / "config.json"
+        raw = json.loads(cfg_path.read_text())
+        if not (raw.get("claude") or {}).get("reply_hash"):
+            raise SystemExit("Run claude-task first")
+        raw["claude"]["trig"] = trig
+        cfg_path.write_text(json.dumps(raw, indent=1))
+        out = {"ok": True}
+    elif cmd == "text-offered":
+        b["meta"]["text_offered_at"] = b["meta"].get("text_offered_at") or _iso(now)
+        save(d, b)
+        out = {"ok": True}
+    elif cmd == "text-done":
+        cfg_path = Path(d) / "config.json"
+        raw = json.loads(cfg_path.read_text())
+        raw["text_moved_at"] = raw.get("text_moved_at") or _iso(now)  # an update keeps the date of the move
+        cfg_path.write_text(json.dumps(raw, indent=1))
+        (Path(d) / TEXT_PAGE).unlink(missing_ok=True)
+        (Path(d) / CLAUDE_PROMPT).unlink(missing_ok=True)  # it holds the reply key
+        (Path(d) / NOTES_PAGE).unlink(missing_ok=True)
+        out = {"ok": True, "text_moved_at": raw["text_moved_at"]}
     elif cmd == "apply-edits":
         data = json.load(open(args[2]))
         rows = data.get("documents", data.get("docs", data)) if isinstance(data, dict) else data

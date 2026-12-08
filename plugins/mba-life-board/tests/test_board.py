@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import board  # noqa: E402
+import text_move  # noqa: E402
 
 NOW = datetime(2026, 11, 30, 15, 0, tzinfo=timezone.utc)  # 10am New York
 
@@ -204,6 +206,190 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(ev[0]["overrideReminders"], [{"method": "popup", "minutes": 0}])
         cal = [{"id": "r1", "summary": "MBA Board: take a look", "start": {"dateTime": "2026-12-01T13:30:00Z"}}]
         self.assertEqual(board.ingest_calendar(self.b, cal, "personal", self.cfg, NOW), [])
+
+
+class TextMoveTest(unittest.TestCase):
+    """Moving a board to the text number: the setup code, the QR code and the page."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = self.tmp.name
+        board.init(self.d)
+        cfg_path = Path(self.d) / "config.json"
+        raw = json.loads(cfg_path.read_text())
+        raw["canvas_feed_url"] = "https://courseworks2.columbia.edu/feeds/calendars/user_abc.ics"
+        raw["clubs"] = {"starred": ["AI Club"], "member": ["Wine Society", "AI Club"]}
+        cfg_path.write_text(json.dumps(raw))
+        b = board.load(self.d)
+
+        def add(i, **kw):
+            b["items"][i] = dict(id=i, updated_at="2026-11-30T12:00:00Z", **kw)
+        add("due", type="assignment", status="upcoming", title="Homework 3",
+            org="Marketing (Mohamed Hussein) FA2026", date="2026-12-03T21:10:00Z")
+        add("stale", type="assignment", status="upcoming", title="Old quiz", date="2026-11-20T21:10:00Z")
+        add("in", type="assignment", status="submitted", title="Problem Set 9", date="2026-12-02T04:59:00Z")
+        add("old-in", type="assignment", status="submitted", title="Problem Set 1", date="2026-10-02T04:59:00Z")
+        add("todo", type="task", status="open", title="Reply to Angela")
+        add("job", type="job", status="interviewing", title="Summer Associate", org="BCG")
+        add("seen", type="job", status="discovered", title="APM Intern", org="Google")
+        add("party", type="event", status="registered", title="Holiday party", date="2026-12-05T23:00:00Z")
+        board.save(self.d, b)
+        self.b, self.cfg = board.load(self.d), board.config(self.d)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_code_carries_what_matters_and_round_trips(self):
+        code, carried, left_out = board.text_move.build(board.text_move.gather(self.b, self.cfg, NOW))
+        obj = board.text_move.unpack(code)
+        self.assertTrue(code.startswith("mb1."))
+        self.assertRegex(code, r"^mb1\.[A-Za-z0-9_-]+$")  # survives a text message and a URL unchanged
+        self.assertEqual(obj["c"], "https://courseworks2.columbia.edu/feeds/calendars/user_abc.ics")
+        self.assertEqual(obj["k"], ["AI Club", "Wine Society"])  # starred first, no repeats
+        self.assertEqual(obj["s"], 1)
+        self.assertEqual(obj["a"], ["BCG: Summer Associate"])  # roles only seen on the job list stay behind
+        self.assertEqual(obj["i"], [["a", "Homework 3", "2026-12-03T21:10Z", "Marketing"], ["t", "Reply to Angela", "", ""]])
+        self.assertEqual(obj["d"], ["Problem Set 9"])  # handed in and not yet due; long-past work is left out
+        self.assertNotIn("z", obj)  # New York is the server's default
+        self.assertEqual(left_out, [])
+        self.assertEqual(carried["open_items"], 2)
+
+    def test_a_long_board_drops_the_least_useful_parts_first(self):
+        g = board.text_move.gather(self.b, self.cfg, NOW)
+        g["member"] = [f"A club with quite a long name, number {i}" for i in range(60)]
+        code, carried, left_out = board.text_move.build(g, max_code=400)
+        self.assertLessEqual(len(code), 400)
+        self.assertEqual(left_out[0], "clubs you haven't starred")
+        self.assertEqual(carried["open_items"], 2)  # deadlines are the last thing to go
+        self.assertIn("c", board.text_move.unpack(code))  # links are never dropped
+
+    def test_qr_code_has_the_right_shape(self):
+        m = board.text_move.qr_matrix(b"sms:+16195550123?&body=hello")
+        size = len(m)
+        self.assertEqual(size, 25)  # version 2
+        self.assertTrue(all(len(row) == size for row in m))
+        finder = [[max(abs(x - 3), abs(y - 3)) not in (2, 4) for x in range(7)] for y in range(7)]
+        for ox, oy in ((0, 0), (size - 7, 0), (0, size - 7)):
+            self.assertEqual([row[ox:ox + 7] for row in m[oy:oy + 7]], finder)
+        self.assertTrue(m[size - 8][8])  # the fixed dark module
+        with self.assertRaises(ValueError):
+            board.text_move.qr_matrix(b"x" * 3000)
+
+    def test_text_command_writes_the_page_without_printing_the_code(self):
+        out = io.StringIO()
+        old, sys.stdout = sys.stdout, out
+        try:
+            board.main(["text", self.d, "--now", "2026-11-30T15:00:00Z"])
+        finally:
+            sys.stdout = old
+        printed = out.getvalue()
+        page = (Path(self.d) / "move-to-text.html").read_text()
+        code = board.text_move.build(board.text_move.gather(self.b, self.cfg, NOW))[0]
+        self.assertIn(code, page)
+        self.assertNotIn(code, printed)
+        self.assertNotIn("user_abc", printed)
+        self.assertIn("sms:+16193403237?&amp;body=Setup%20my%20MBA%20Board%20mb1.", page)
+        self.assertNotIn("__", page.split("<svg")[0] + page.split("</svg>")[1])
+        self.assertIn("+1 (619) 340-3237", json.loads(printed)["number"])
+
+    def test_offer_is_made_once_with_a_brief_and_never_after_moving(self):
+        self.assertTrue(board.triage(self.b, self.cfg, NOW)["text_offer"])
+        board.main(["text-offered", self.d])
+        self.assertFalse(board.triage(board.load(self.d), self.cfg, NOW)["text_offer"])
+        fresh = tempfile.TemporaryDirectory()
+        board.init(fresh.name)
+        board.main(["text", fresh.name])
+        board.main(["text-done", fresh.name])
+        self.assertFalse((Path(fresh.name) / "move-to-text.html").exists())
+        self.assertTrue(board.config(fresh.name)["text_moved_at"])
+        self.assertFalse(board.triage(board.load(fresh.name), board.config(fresh.name), NOW)["text_offer"])
+        fresh.cleanup()
+
+    def test_claude_details_travel_in_the_code(self):
+        claude = {"trig": "trig_0123456789abcdef", "reply_hash": "ab" * 32, "name": "Ana"}
+        g = text_move.gather(board.load(self.d), board.config(self.d), board._now())
+        code, carried, _ = text_move.build(g, claude=claude)
+        obj = text_move.unpack(code)
+        self.assertEqual((obj["t"], obj["r"], obj["n"]), ("trig_0123456789abcdef", "ab" * 32, "Ana"))
+        self.assertTrue(carried["claude"])
+        code2, carried2, _ = text_move.build(g, claude={"trig": "", "reply_hash": "ab" * 32})
+        self.assertNotIn("t", text_move.unpack(code2))
+        page = text_move.render(board.TEXT_TEMPLATE.read_text(), "+16195550123", code, carried)
+        self.assertIn('data-needs="1"', page)
+        self.assertIn('data-number="+16195550123"', page)
+        self.assertIsNone(re.search(r"__[A-Z_]{3,}__", page))
+        self.assertIn('data-needs=""', text_move.render(board.TEXT_TEMPLATE.read_text(), "+16195550123", code2, carried2))
+        long = dict(g, dated=[["a", "x" * 60, "2026-12-10T00:00:00Z", "c"]] * 60)
+        with_task, _, _ = text_move.build(long, claude=claude)
+        self.assertLessEqual(len(with_task), text_move.MAX_CODE - text_move.TOKEN_ROOM)
+        self.assertFalse(carried2["claude"])
+
+    def test_claude_task_command_keeps_the_key_out_of_its_output(self):
+        import hashlib, io, contextlib
+        with self.assertRaises(SystemExit):  # the notes page comes first
+            board.main(["claude-task", self.d, "Ana"])
+        with self.assertRaises(SystemExit):
+            board.main(["set", self.d, "notes_url=https://example.com/artifact/abcdefgh"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            board.main(["set", self.d, "notes_url=https://claude.ai/artifact/DsvKRJGdjEf4NDnXCNi6Qr?org=1"])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            board.main(["claude-task", self.d, "Ana"])
+        out = json.loads(buf.getvalue())
+        prompt = Path(out["instructions_file"]).read_text()
+        self.assertNotIn("__", prompt)
+        self.assertIn("Ana", prompt)
+        self.assertIn("https://claude.ai/artifact/DsvKRJGdjEf4NDnXCNi6Qr ", prompt)
+        self.assertIn("/board-claude/media", prompt)
+        self.assertIn("pillow-heif", out["setup_script"])
+        self.assertFalse(out["update"])
+        key = re.search(r"is exactly: ([0-9a-f]{64})\n", prompt).group(1)
+        self.assertNotIn(key, buf.getvalue())
+        saved = json.loads((Path(self.d) / "config.json").read_text())["claude"]
+        self.assertEqual(saved["reply_hash"], hashlib.sha256(f"reply:{key}".encode()).hexdigest())
+        self.assertNotIn("token_page", out)
+        self.assertNotIn(key, json.dumps(saved))
+        with contextlib.redirect_stdout(io.StringIO()):
+            board.main(["claude-task-id", self.d, "trig_0123456789abcdef"])
+
+        # An update reuses the key found in the task's current instructions, keeps the task id, and removes the saved copy.
+        old = Path(self.d) / "old-instructions.txt"
+        old.write_text(prompt.replace("STEP 0", "an older wording"))
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            board.main(["claude-task", self.d, "--from-old", str(old)])
+        out2 = json.loads(buf2.getvalue())
+        self.assertTrue(out2["update"])
+        self.assertNotIn(key, buf2.getvalue())
+        self.assertFalse(old.exists())
+        again = Path(out2["instructions_file"]).read_text()
+        self.assertIn(key, again)
+        self.assertIn("Ana", again)  # the name is remembered
+        saved2 = json.loads((Path(self.d) / "config.json").read_text())["claude"]
+        self.assertEqual((saved2["reply_hash"], saved2["trig"]), (saved["reply_hash"], "trig_0123456789abcdef"))
+        # A file holding some other key is refused.
+        old.write_text("key is exactly: " + "ab" * 32)
+        with self.assertRaises(SystemExit):
+            board.main(["claude-task", self.d, "--from-old", str(old)])
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            board.main(["text-done", self.d])
+        self.assertFalse(Path(out["instructions_file"]).exists())
+
+    def test_notes_page_is_written_empty_with_its_two_lists(self):
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            board.main(["notes-page", self.d])
+        out = json.loads(buf.getvalue())
+        page = Path(out["path"]).read_text()
+        self.assertEqual(out["title"], "MBA Board notes")
+        self.assertIn("<!-- NEW NOTES GO ABOVE THIS LINE -->", page)
+        self.assertIn("<!-- NEW DOCUMENTS GO ABOVE THIS LINE -->", page)
+        self.assertNotIn("<li>", page)
+        prompt = (Path(board.__file__).resolve().parent.parent / "page" / "claude-task-prompt.txt").read_text()
+        for marker in ("<!-- NEW NOTES GO ABOVE THIS LINE -->", "<!-- NEW DOCUMENTS GO ABOVE THIS LINE -->"):
+            self.assertIn(marker, prompt)  # the task's instructions and the page agree on where lines go
 
 
 if __name__ == "__main__":
