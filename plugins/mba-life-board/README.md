@@ -6,7 +6,7 @@ One board for MBA life from Gmail, Google Calendar, CourseWorks and the job trac
 - **claude.ai (also shows up in Cowork):** at claude.ai/plugins choose Add marketplace and enter `hmslydia/mba-life-board`, or Upload plugin with a zip of this folder.
 - **Claude Code:** `/plugin marketplace add hmslydia/mba-life-board`, then `/plugin install mba-life-board@mba-life-board`.
 
-Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows connect cards for Gmail and Google Calendar if they are not connected yet (Google Drive is optional), helps add the calendar feeds, and schedules the check for you.
+Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows connect cards for Gmail and Google Calendar if they are not connected yet, helps add the calendar feeds, and schedules the check for you.
 
 ## How it stays cheap
 | Step | Who does it | How often |
@@ -25,6 +25,8 @@ Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows 
 | `agents/planner.md` | Daily brief and next steps (stronger model) |
 | `skills/board` | Chat: questions, "applied", "snooze", "draft a reply" |
 | `scripts/board.py` | The board store and all deterministic work |
+| `scripts/text_move.py` | Moving a board to the text number: packs the setup into one code and draws its QR code |
+| `page/text-page.html` | The private page that gets the setup text onto the student's phone |
 | `page/board-page.html` | The student's private board page. Setup publishes it as an artifact whose database only the owner can read or write; each check writes one `board/current` document to it, and Done/Snooze presses come back through `edits/*`. If that write isn't possible, the page is republished with the board built in, and `board.html` is the last fallback |
 
 Tests: `python3 -m unittest discover -s tests`
@@ -59,3 +61,30 @@ Gmail (read and draft only), Google Calendar, the student's own CourseWorks, Par
 - Each check sends one phone notification when there is something to say, most urgent first, and a second one for anything due before the next check. Nothing is sent when nothing is new, or in quiet hours unless a deadline is under two hours away.
 - Setup always opens Outlook. Mail already reaching Gmail no longer makes it skip the Outlook step, which also collects the school calendar link.
 - The job list is read through a one-hop public address, with retries, and job questions in chat are answered from the board first. A Google Sheets or Drive connection is never required.
+
+## Changes in 0.3.12
+- Setup no longer offers calendar reminders after each check. Say "remind me to check my board" to add them.
+
+## Changes in 0.3.11
+- **The text assistant remembers.** Tell it "remember that I..." and it keeps a short dated note. Notes live on a private page in your own Claude account, "MBA Board notes", under Artifacts. Nothing extra to connect: no Google Drive.
+- **Text it photos and documents.** Send a photo, or a document such as your resume, with "keep this". The assistant opens it, answers from it, and keeps it beside your notes. The file passes through the board's server on its way to your Claude and is not stored there (the texting service that delivers your messages holds its own copy). A photo sent only to ask a question is not kept, and it won't keep ID documents or card details.
+- **A photo and its caption count as one message**, even though phones send them as two.
+- **Already on text? Say "update my text setup".** It changes your existing task in place: no new token, no QR code.
+- New command `board.py notes-page`; `board.py claude-task` takes `--from-old` for updates and prints the cloud environment's setup script (it installs the iPhone photo converter once).
+- The board's server stores your phone number and your text history. Notes, photos and documents are stored only in your Claude account.
+
+## Changes in 0.3.10
+- **One scan moves you to text.** The setup page now has a box for your Claude task token. Pasting it redraws the QR code in the page, so the token travels inside the one setup text. Nothing is sent from the page, and there is no separate token page or token text any more.
+- **Text is answered by your own Claude only.** New people no longer sign in to Google on the board's server. Setup asks nothing about it: Gmail and Calendar are the ones already connected in Claude.
+- The setup page drops the "what the text carries" list.
+
+## Changes in 0.3.9
+- **Your own Claude can answer your texts.** When moving a board to the text number, setup now offers a choice: the board's built-in assistant, or a scheduled task in your own Claude account that uses the Gmail and Calendar connectors you already have. Setup fills in the task for you in the browser; you click Create, copy the token it shows once, and paste it into a page on the board's server. The token never passes through the chat.
+- New commands: `board.py claude-task` (writes the task's instructions and prints what to fill in) and `board.py claude-task-id` (records the task once it exists).
+- Each text answered this way uses some of your Claude plan's usage, and needs a paid Claude plan.
+
+## Changes in 0.3.8
+- **Move to text.** A board can move to the text number, where the student texts questions and gets check-ins without a laptop or the Claude app. Setup offers it as its last step, "move my board to text" does it any time, and a board set up on an older version is told about it once, under a brief.
+- **One text does the move.** `board.py text` writes a private page with a QR code, an Open in Messages link and a Copy button. The text holds one packed code with the student's calendar links, clubs, applications in progress, open deadlines and to-dos, and work handed in but not yet due. The code is never printed or shown in chat.
+- **Nothing is deleted.** Moving pauses the checks here; "move my board back" resumes them.
+- `text_number` in `config.json` is the number to text. Empty turns the offer off.
