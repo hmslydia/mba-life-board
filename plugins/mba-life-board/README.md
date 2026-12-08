@@ -62,6 +62,12 @@ Gmail (read and draft only), Google Calendar, the student's own CourseWorks, Par
 - Setup always opens Outlook. Mail already reaching Gmail no longer makes it skip the Outlook step, which also collects the school calendar link.
 - The job list is read through a one-hop public address, with retries, and job questions in chat are answered from the board first. A Google Sheets or Drive connection is never required.
 
+## Changes in 0.3.13
+- **Texting feels like iMessage.** Your texts show "Read" as soon as they arrive. The assistant reacts with a tapback where a friend would (a thumbs up for "remember this", a heart for thanks), and sends only the tapback when that says it all.
+- **Reply works both ways.** Use Reply on one of the board's texts and the assistant knows which one you mean. Its answer is shown as a reply to your message when you've sent more since, so it's clear which one it answers.
+- Your own tapbacks on the board's texts get no reply.
+- Already on text? Say "update my text setup" to get this.
+
 ## Changes in 0.3.12
 - Setup no longer offers calendar reminders after each check. Say "remind me to check my board" to add them.
 
