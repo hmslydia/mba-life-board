@@ -79,7 +79,7 @@ Then:
 - No push when `due_soon` and `pings` are empty and there is no brief.
 - During `quiet_hours`, send nothing unless a `due_soon` item has `hours_left` under 2.
 - Never put a private calendar link, a grade or the body of an email in a push.
-If there is no push tool, skip this silently; the chat reply and the calendar reminders still reach the student.
+If there is no push tool, skip this silently; the chat reply still reaches the student.
 
 ## 6. Update the board page (only if `page_url` is set)
 Skip this step if nothing was ingested, applied or briefed on this check.

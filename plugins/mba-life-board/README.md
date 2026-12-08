@@ -62,6 +62,9 @@ Gmail (read and draft only), Google Calendar, the student's own CourseWorks, Par
 - Setup always opens Outlook. Mail already reaching Gmail no longer makes it skip the Outlook step, which also collects the school calendar link.
 - The job list is read through a one-hop public address, with retries, and job questions in chat are answered from the board first. A Google Sheets or Drive connection is never required.
 
+## Changes in 0.3.12
+- Setup no longer offers calendar reminders after each check. Say "remind me to check my board" to add them.
+
 ## Changes in 0.3.11
 - **The text assistant remembers.** Tell it "remember that I..." and it keeps a short dated note. Notes live on a private page in your own Claude account, "MBA Board notes", under Artifacts. Nothing extra to connect: no Google Drive.
 - **Text it photos and documents.** Send a photo, or a document such as your resume, with "keep this". The assistant opens it, answers from it, and keeps it beside your notes. The file passes through the board's server on its way to your Claude and is not stored there (the texting service that delivers your messages holds its own copy). A photo sent only to ask a question is not kept, and it won't keep ID documents or card details.
