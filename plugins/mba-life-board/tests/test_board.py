@@ -348,10 +348,12 @@ class TextMoveTest(unittest.TestCase):
         self.assertNotIn("__", prompt)
         self.assertIn("Ana", prompt)
         self.assertIn("https://claude.ai/artifact/DsvKRJGdjEf4NDnXCNi6Qr ", prompt)
-        self.assertIn("/board-claude/media", prompt)
-        self.assertIn("/board-check/followup", prompt)
+        # Replies, attachments and follow-ups go through the Hulk connector, never the shell.
+        for tool in ("send_reply", "get_attachment", "set_followup", "setup_browser"):
+            self.assertIn(tool, prompt)
+        self.assertNotIn("curl", prompt.replace("Never use curl", ""))
         self.assertIn("(none listed)", prompt)
-        self.assertIn("pillow-heif", out["setup_script"])
+        self.assertIn("hulk", out["connectors"])
         self.assertFalse(out["update"])
         key = re.search(r"is exactly: ([0-9a-f]{64})\n", prompt).group(1)
         self.assertNotIn(key, buf.getvalue())
@@ -385,6 +387,30 @@ class TextMoveTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             board.main(["text-done", self.d])
         self.assertFalse(Path(out["instructions_file"]).exists())
+
+    def test_pair_page_carries_the_code_but_never_prints_it(self):
+        import io, contextlib
+        with self.assertRaises(SystemExit):  # the texting task comes first
+            board.main(["pair-page", self.d])
+        with contextlib.redirect_stdout(io.StringIO()):
+            board.main(["set", self.d, "notes_url=https://claude.ai/artifact/DsvKRJGdjEf4NDnXCNi6Qr"])
+            board.main(["claude-task", self.d, "Ana"])
+            board.main(["claude-task-id", self.d, "trig_0123456789abcdef"])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            board.main(["pair-page", self.d, "--now", "2026-11-30T15:00:00Z"])
+        out = json.loads(buf.getvalue())
+        page = Path(out["path"]).read_text()
+        setup = json.loads(re.search(r'<script type="application/json" id="setup">(.*?)</script>', page, re.S).group(1))
+        obj = board.text_move.unpack(setup["code"])
+        self.assertEqual((obj["t"], obj["n"]), ("trig_0123456789abcdef", "Ana"))
+        self.assertEqual(setup["server"], "hulk")
+        self.assertNotIn(setup["code"], buf.getvalue())
+        self.assertIsNone(re.search(r"__[A-Z_]{3,}__", page))
+        self.assertNotIn("sk-ant-oat01-A", page)  # no token is ever in the page file
+        self.assertEqual(out["declare"], {"mcp": {"servers": [{"server": "hulk", "tools": ["start_text_setup"]}]}})
+        self.assertIn('callTool(SERVER, "start_text_setup"', page)
+        self.assertIn('href="https://claude.ai/code/routines/trig_0123456789abcdef"', page)
 
     def test_notes_page_is_written_empty_with_its_two_lists(self):
         import io, contextlib

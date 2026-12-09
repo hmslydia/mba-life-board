@@ -93,6 +93,9 @@ DEFAULT_CONFIG = {
     "notes_url": "",  # the student's private "MBA Board notes" artifact, kept up by their text assistant
 }
 TEXT_TEMPLATE = Path(__file__).resolve().parent.parent / "page" / "text-page.html"
+PAIR_TEMPLATE = Path(__file__).resolve().parent.parent / "page" / "pair-page.html"
+HULK_SERVER = "hulk"  # the Hulk connector's name in .mcp.json, as the page addresses it
+PAIR_MAX_CODE = 5800  # the code goes to the board through Hulk, not a QR code, so it can be much longer
 TEXT_PAGE = "move-to-text.html"
 CLAUDE_PROMPT_TEMPLATE = Path(__file__).resolve().parent.parent / "page" / "claude-task-prompt.txt"
 CLAUDE_PROMPT = "claude-task-prompt.txt"
@@ -1044,6 +1047,31 @@ def main(argv):
         # The code itself is never printed: it holds the student's calendar links.
         out = {"ok": True, "path": str(path), "number": text_move.pretty_number(cfg["text_number"]),
                "carried": text_move.carried_lines(carried), "left_out": left_out}
+    elif cmd == "pair-page":
+        # The page the student pastes their token into. It hands the token and this setup code to the Hulk connector
+        # itself (start_text_setup) and shows the short code to text. The token never reaches a model or this file.
+        if not cfg.get("text_number"):
+            raise SystemExit("No text number is set for this board")
+        claude = cfg.get("claude") or {}
+        if not (claude.get("trig") and claude.get("reply_hash")):
+            raise SystemExit("Create the texting task first: board.py claude-task, then board.py claude-task-id")
+        code, carried, left_out = text_move.build(text_move.gather(b, cfg, now), max_code=PAIR_MAX_CODE, claude=claude)
+        setup_json = json.dumps({"code": code, "number": cfg["text_number"], "server": HULK_SERVER}).replace("<", "\\u003c")
+        note = ""
+        if left_out:
+            note = ('<p class="muted">Left out to keep the setup small: ' + html.escape(", ".join(left_out)) +
+                    ". You can tell the board about any of them by text.</p>")
+        page = (PAIR_TEMPLATE.read_text().replace("__NUMBER__", html.escape(text_move.pretty_number(cfg["text_number"])))
+                .replace("__SETUP_JSON__", setup_json).replace("__LEFT_OUT__", note)
+                .replace("__TASK_URL__", f"https://claude.ai/code/routines/{claude['trig']}"))
+        path = Path(d) / TEXT_PAGE
+        path.write_text(page)
+        b["meta"]["text_offered_at"] = b["meta"].get("text_offered_at") or _iso(now)
+        save(d, b)
+        # The code itself is never printed: it holds the student's calendar links.
+        out = {"ok": True, "path": str(path), "number": text_move.pretty_number(cfg["text_number"]),
+               "carried": text_move.carried_lines(carried), "left_out": left_out,
+               "declare": {"mcp": {"servers": [{"server": HULK_SERVER, "tools": ["start_text_setup"]}]}}}
     elif cmd == "notes-page":
         path = Path(d) / NOTES_PAGE
         path.write_text(NOTES_TEMPLATE.read_text())
@@ -1092,7 +1120,7 @@ def main(argv):
                          "trig": had.get("trig", "") if old_file else "", "made_at": _iso(now)}
         cfg_path.write_text(json.dumps(raw, indent=1))
         out = {"ok": True, "task_name": CLAUDE_TASK_NAME, "instructions_file": str(path), "update": bool(old_file),
-               "connectors": ["Gmail", "Google Calendar"], "allow_domain": urlparse(server).hostname,
+               "connectors": ["Gmail", "Google Calendar", HULK_SERVER], "allow_domain": urlparse(server).hostname,
                "setup_script": CLAUDE_SETUP_SCRIPT}
     elif cmd == "claude-task-id":
         trig = (args[2] if len(args) > 2 else "").strip()
