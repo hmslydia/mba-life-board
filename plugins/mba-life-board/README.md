@@ -46,7 +46,7 @@ Tests: `python3 -m unittest discover -s tests`
 - Calendar events from imported calendars with long ids no longer overwrite each other.
 
 ## Changes in 0.3.6
-- Setup is browser-driven. The student connects Gmail and Google Calendar, then signs in to CourseWorks, CampusGroups, Partiful and Outlook; setup reads their calendar links, their club list and whether school email forwards to Gmail. Nothing is copied or pasted, and nothing is subscribed in Google Calendar. Every step has a paste-or-pick fallback.
+- Setup in Claude connects Gmail and Google Calendar and makes the board. CourseWorks, CampusGroups, Partiful and Outlook are connected by text afterwards: the board texts one link per site, the student signs in on their laptop, and the board reads their calendar links, their club list and whether school email forwards to Gmail. Nothing is copied or pasted, and nothing is subscribed in Google Calendar. A pasted link works as a fallback.
 - CourseWorks, Partiful and a published Outlook calendar are read straight from their links on every check, so a change shows up on the next check instead of after Google's 12 to 24 hour refresh.
 - CourseWorks titles are cleaned (course and section suffixes removed), date-only due dates count as 11:59pm, and each item links to its assignment page. Assignments are recognised by the feed's own type, so ones with plain names (a case called "HCA") are no longer missed.
 - A CourseWorks "Assignment Graded" or "Submission Posted" email marks that assignment submitted. The board never reads the grade.
@@ -61,6 +61,19 @@ Gmail (read and draft only), Google Calendar, the student's own CourseWorks, Par
 - Each check sends one phone notification when there is something to say, most urgent first, and a second one for anything due before the next check. Nothing is sent when nothing is new, or in quiet hours unless a deadline is under two hours away.
 - Setup always opens Outlook. Mail already reaching Gmail no longer makes it skip the Outlook step, which also collects the school calendar link.
 - The job list is read through a one-hop public address, with retries, and job questions in chat are answered from the board first. A Google Sheets or Drive connection is never required.
+
+## Changes in 0.4.0
+- **Setup is shorter.** Setup in Claude no longer opens CourseWorks, CampusGroups, Partiful and Outlook in a browser. Once you move to text, the board texts you one link for each: open it on your laptop, sign in, and it reads your calendar link, your clubs, and whether school email forwards to Gmail by itself. A site your Google Calendar already has is skipped.
+- **Outlook.** The board's text tells you up front what it will switch on (publishing your calendar as a private link, forwarding school email to Gmail). Opening the link is your go-ahead; tell it no and it moves on.
+- **Reply in your own words.** "That link expired", "skip Partiful", "I'm at my laptop now" all work while you're connecting sites.
+- The setup code now says which calendars are already in your Google Calendar.
+
+## Changes in 0.3.14
+- **Check-ins by text.** The board texts you a short brief at 8am, 1pm and 6pm on weekdays (10am weekends): what's due, what's next, and emails that need you. Quiet check-ins send nothing.
+- **Follow-ups.** Text "remind me about this at 4" or "check back tomorrow" and the board texts you then.
+- **Faster replies.** Your calendars are listed in the instructions, notes are read only when a question needs them, and the reply goes out in one step.
+- Calendar links you saved at setup (CourseWorks, Partiful, Outlook) and WhatsApp groups now reach the text assistant from the server, with no change on your side.
+- Already on text? Say "update my text setup" to get this.
 
 ## Changes in 0.3.13
 - **Texting feels like iMessage.** Your texts show "Read" as soon as they arrive. The assistant reacts with a tapback where a friend would (a thumbs up for "remember this", a heart for thanks), and sends only the tapback when that says it all.

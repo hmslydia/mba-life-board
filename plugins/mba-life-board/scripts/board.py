@@ -1078,10 +1078,13 @@ def main(argv):
         else:
             key = _secrets.token_hex(32)
         name = re.sub(r"[^\w .'-]", "", " ".join(words).strip())[:40] or had.get("name") or "the student"
+        cals = {k: v for k, v in (cfg.get("calendars") or {}).items() if isinstance(v, str) and v.strip()}
+        cal_line = "; ".join(f'{re.sub(r"[^A-Za-z0-9 _-]", "", k)[:30]} = {v.strip()[:120]}' for k, v in list(cals.items())[:15]) or "(none listed)"
         prompt = (CLAUDE_PROMPT_TEMPLATE.read_text()
                   .replace("__NAME__", name).replace("__TZ__", cfg.get("timezone") or "America/New_York")
                   .replace("__KEY__", key).replace("__REPLY_URL__", f"{server}/board-claude/reply")
-                  .replace("__MEDIA_URL__", f"{server}/board-claude/media").replace("__NOTES_URL__", notes_url))
+                  .replace("__MEDIA_URL__", f"{server}/board-claude/media").replace("__NOTES_URL__", notes_url)
+                  .replace("__FOLLOWUP_URL__", f"{server}/board-check/followup").replace("__CALENDARS__", cal_line))
         path = Path(d) / CLAUDE_PROMPT
         path.write_text(prompt)
         raw["claude"] = {"reply_hash": hashlib.sha256(f"reply:{key}".encode()).hexdigest(),

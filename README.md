@@ -70,18 +70,15 @@ Your choices save as you make them. These emails go to your school address. In S
 Claude guides you through the rest, one thing at a time:
 
 5. **Connections.** If Gmail or Google Calendar isn't connected, Claude shows a **Connect** card for it. Choose **Connect** and approve Google's screen.
-6. **The four sites.** Claude opens CourseWorks, CampusGroups, Partiful and Outlook in tabs of a browser inside the desktop app. If you don't see the browser, press **Cmd+Shift+B** on a Mac or **Ctrl+Shift+B** on Windows, or click the globe icon.
-7. **CourseWorks:** sign in with your UNI and Duo. Claude saves your CourseWorks calendar link and tells you how many things are due in the next three weeks.
-8. **CampusGroups:** this is usually already signed in after CourseWorks. If it isn't, sign in with your UNI. Claude reads your list of clubs and tells you how many it found.
-9. **Partiful:** sign in with the code Partiful texts you. If you don't have a Partiful account, tell Claude you don't use it.
-10. **Outlook:** sign in with your school Microsoft account. Claude checks two things and asks before changing either:
-    - whether your school email forwards to your Gmail. If it doesn't, Claude offers to turn on forwarding and keep a copy in Outlook.
-    - whether your Outlook calendar has a private link. If it doesn't, Claude offers to make one. Anyone who had that link could see your events, so Claude keeps it only in your board.
-11. **Check times.** Claude asks: "I'll check your board at 8am, 1pm and 6pm on weekdays and 10am on weekends. OK, or different times?" The checks run even when your laptop is closed. You can pause or change them under **Scheduled** in the sidebar.
-12. **Board page and reminders.** Claude makes your private board page and asks whether you want a calendar reminder 30 minutes after each check.
-13. **First check.** Claude runs the first check and shows your first brief.
+6. **Your Google calendars.** Claude reads every calendar in your Google Calendar. Nothing to answer.
+7. **Check times.** Claude asks: "I'll check your board at 8am, 1pm and 6pm on weekdays and 10am on weekends. OK, or different times?" The checks run even when your laptop is closed. You can pause or change them under **Scheduled** in the sidebar.
+8. **Board page and reminders.** Claude makes your private board page and asks whether you want a calendar reminder 30 minutes after each check.
+9. **First check.** Claude runs the first check and shows your first brief.
 
-You type every password and code yourself; Claude never sees them. Claude only reads these sites, apart from the two Outlook changes in item 10, and it asks you before each one. It never joins, stars, registers or signs out of anything.
+10. **Text.** Claude offers your board by text. After you send the setup text, the board texts you one link at a time for CourseWorks, CampusGroups, Partiful and Outlook (skipping any your Google Calendar already has). Open each on your laptop and sign in; the board reads your calendar link, your clubs and whether school email forwards to Gmail, and texts "Got CourseWorks" and so on. Reply in your own words: "that link expired", "skip Partiful".
+    - **Outlook:** the board's text says up front what it will switch on if it's off: your calendar published as a private link only the board keeps, and school email forwarded to your Gmail with a copy kept in Outlook. Opening the link is your go-ahead; tell it no and it moves on.
+
+You type every password and code yourself; nobody else sees them. The board only reads these sites, apart from the two Outlook settings above. It never joins, stars, registers or signs out of anything.
 
 Pin your board page so it's one tap away. Always use the **MBA Board** project: a task started somewhere else can't see your board.
 

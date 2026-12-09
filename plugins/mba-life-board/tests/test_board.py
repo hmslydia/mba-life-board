@@ -254,6 +254,14 @@ class TextMoveTest(unittest.TestCase):
         self.assertEqual(left_out, [])
         self.assertEqual(carried["open_items"], 2)
 
+    def test_code_names_sites_already_in_google_calendar(self):
+        cfg = dict(self.cfg, calendars={"canvas": "x@import.calendar.google.com", "partiful": "y@import.calendar.google.com"},
+                   canvas_feed_url="https://courseworks2.columbia.edu/feeds/calendars/user_abc.ics", partiful_feed_url=None)
+        obj = board.text_move.unpack(board.text_move.build(board.text_move.gather(self.b, cfg, NOW))[0])
+        self.assertEqual(obj["gc"], ["partiful"])  # CourseWorks has its own link already, so only Partiful is named
+        cfg["calendars"] = {}
+        self.assertNotIn("gc", board.text_move.unpack(board.text_move.build(board.text_move.gather(self.b, cfg, NOW))[0]))
+
     def test_a_long_board_drops_the_least_useful_parts_first(self):
         g = board.text_move.gather(self.b, self.cfg, NOW)
         g["member"] = [f"A club with quite a long name, number {i}" for i in range(60)]
@@ -341,6 +349,8 @@ class TextMoveTest(unittest.TestCase):
         self.assertIn("Ana", prompt)
         self.assertIn("https://claude.ai/artifact/DsvKRJGdjEf4NDnXCNi6Qr ", prompt)
         self.assertIn("/board-claude/media", prompt)
+        self.assertIn("/board-check/followup", prompt)
+        self.assertIn("(none listed)", prompt)
         self.assertIn("pillow-heif", out["setup_script"])
         self.assertFalse(out["update"])
         key = re.search(r"is exactly: ([0-9a-f]{64})\n", prompt).group(1)
