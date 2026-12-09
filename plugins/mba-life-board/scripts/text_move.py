@@ -9,6 +9,8 @@ to an AI model. Short keys keep it small enough for a QR code a phone can read o
   i        open items: ["a" assignment | "t" to-do, title, due (UTC, or ""), course]
   d        titles of recently finished items
   z        time zone, when it isn't New York
+  gc       sites already in the student's Google Calendar ("courseworks", "partiful"), so the text
+           setup doesn't send a link for them
 
 Python 3 standard library only.
 """
@@ -90,7 +92,12 @@ def gather(b, cfg, now):
                                                    ("o", "outlook_feed_url")) if cfg.get(f)},
             "starred": starred, "member": member, "applied": applied,
             "dated": dated, "undated": undated, "done": done,
-            "timezone": cfg.get("timezone") or "America/New_York"}
+            "timezone": cfg.get("timezone") or "America/New_York",
+            # A site Google Calendar already subscribes to needs no link by text. Google's copy runs some
+            # hours behind; that's accepted.
+            "in_google": [site for slot, site, link in (("canvas", "courseworks", "canvas_feed_url"),
+                                                        ("partiful", "partiful", "partiful_feed_url"))
+                          if (cfg.get("calendars") or {}).get(slot) and not cfg.get(link)]}
 
 
 def pack(obj):
@@ -136,6 +143,8 @@ def build(g, max_code=MAX_CODE, claude=None):
             obj["d"] = g["done"]
         if g["timezone"] != "America/New_York":
             obj["z"] = g["timezone"]
+        if g.get("in_google"):
+            obj["gc"] = g["in_google"]
         if has_claude:
             obj.update({"t": claude["trig"], "r": claude["reply_hash"]})
             if claude.get("name"):
