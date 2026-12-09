@@ -45,7 +45,7 @@ input.tok { width: 100%; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace
 
 <section class="card">
   <div class="step"><span class="n">1</span><div><h2>Paste your token</h2>
-    <p class="muted">The one you just copied. No token yet? <a id="tasklink" href="__TASK_URL__" target="_blank" rel="noopener">Open your texting task</a>, click <b>Edit</b>, then <b>Generate token</b> (or <b>Regenerate</b>) next to API, copy it, and <b>Save changes</b>.</p></div></div>
+    <p class="muted">The one you just copied. No token yet? <a id="tasklink" href="https://claude.ai/code/routines" target="_blank" rel="noopener">Open your texting task</a>, click <b>Edit</b>, then <b>Generate token</b> (or <b>Regenerate</b>) next to API, copy it, and <b>Save changes</b>.</p></div></div>
   <label class="muted" for="tok">Token (starts with sk-ant-oat01-)</label>
   <input class="tok" id="tok" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-oat01-...">
   <div class="row">
@@ -56,7 +56,7 @@ input.tok { width: 100%; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace
 
 <section class="card" id="step2" hidden>
   <div class="step"><span class="n">2</span><div><h2>Text Hulk this code</h2>
-    <p class="muted">From your iPhone, to <b id="num">__NUMBER__</b>. The code works once and expires in two hours.</p></div></div>
+    <p class="muted">From your iPhone, to <b id="num"></b>. The code works once and expires in two hours.</p></div></div>
   <p class="code" id="msg"></p>
   <div class="row">
     <a class="btn main" id="open" href="#">Open in Messages</a>
@@ -67,7 +67,14 @@ input.tok { width: 100%; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace
   <div class="qr" id="qr" aria-label="QR code that opens the text on your phone"></div>
   <p class="muted">Hulk answers within a minute, then texts you one link at a time for CourseWorks, CampusGroups, Partiful and Outlook.</p>
 </section>
-__LEFT_OUT__
+<section class="card" id="step3" hidden>
+  <div class="step"><span class="n">3</span><div><h2>Connect your calendars</h2>
+    <p class="muted">Each link opens a browser here on your laptop: sign in and Hulk does the rest. The same links are texted to you.</p></div></div>
+  <p class="muted wait" id="linkmsg" role="status">Waiting for your text to Hulk...</p>
+  <div class="row" id="linkrow" hidden><a class="btn main" id="linkbtn" href="#" target="_blank" rel="noopener">Connect</a></div>
+  <p class="muted" id="linknote" hidden></p>
+</section>
+<p class="muted" id="leftout" hidden></p>
 </main>
 
 <script type="application/json" id="setup">__SETUP_JSON__</script>
@@ -260,6 +267,14 @@ var QR = (function () {
   var SERVER = setup.server, TOKEN = /^sk-ant-oat01-[A-Za-z0-9_-]{20,400}$/;
   var tok = document.getElementById("tok"), go = document.getElementById("go"), tokmsg = document.getElementById("tokmsg");
   var message = "";
+  function pretty(n) { var m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(n || ""); return m ? "+1 (" + m[1] + ") " + m[2] + "-" + m[3] : (n || ""); }
+  document.getElementById("num").textContent = pretty(setup.number);
+  if (setup.task) document.getElementById("tasklink").setAttribute("href", "https://claude.ai/code/routines/" + setup.task);
+  if (setup.left_out && setup.left_out.length) {
+    var lo = document.getElementById("leftout");
+    lo.textContent = "Left out to keep the setup small: " + setup.left_out.join(", ") + ". You can tell the board about any of them by text.";
+    lo.hidden = false;
+  }
   function say(cls, text) { tokmsg.className = "muted " + cls; tokmsg.textContent = text; }
   var mcpReady = (window.claude && typeof window.claude.use === "function") ? window.claude.use("mcp") : Promise.resolve(null);
 
@@ -268,7 +283,7 @@ var QR = (function () {
     var uri = "sms:" + number + "?&body=" + encodeURIComponent(text);
     document.getElementById("msg").textContent = text;
     document.getElementById("open").setAttribute("href", uri);
-    if (number) document.getElementById("num").textContent = number;
+    if (number) document.getElementById("num").textContent = pretty(number);
     try { document.getElementById("qr").innerHTML = QR.svg(QR.matrix(Array.prototype.slice.call(new TextEncoder().encode(uri)))); } catch (e) { document.getElementById("qr").hidden = true; }
     document.getElementById("step2").hidden = false;
   }
@@ -293,20 +308,62 @@ var QR = (function () {
     var v = tok.value.replace(/\s+/g, "");
     if (!TOKEN.test(v)) { say("bad", "That doesn't look like the token. It starts with sk-ant-oat01-"); return; }
     go.disabled = true; say("wait", "Sending your token to the board...");
-    mcpReady.then(function (mcp) {
+    var mcp;
+    mcpReady.then(function (m) {
+      mcp = m;
       if (!mcp) throw { code: "capability_disabled" };
-      return mcp.callTool(SERVER, "start_text_setup", { code: setup.code, token: v });
+      var args = { code: setup.code, token: v };
+      if (setup.task) args.task = setup.task;
+      return mcp.callTool(SERVER, "start_text_setup", args);
     }).then(function (res) {
       var p = res && res.payload;
       if (!p || !p.pairing) throw { code: "tool_error", message: "The board answered without a code. Press Get my code again." };
       tok.value = ""; tok.disabled = true;
       say("ok", "Token saved with the board.");
       show(p.number || setup.number, p.message || ("Setup " + p.pairing));
+      if (p.watch && !IS_MAC) follow(mcp, p.watch);
     }).catch(function (err) {
       go.disabled = false;
       say("bad", err && err.code === "capability_disabled" ? "Open this page in Claude (claude.ai or the Claude app) to continue." : explain(err));
     });
   });
+
+  // Without a Mac, the board's texts (and their sign-in links) only reach the phone, where the sign-in page can't bring up a
+  // keyboard. So on any other laptop this page follows the setup and shows each link here as it's sent.
+  var IS_MAC = /Macintosh|Mac OS X/i.test(navigator.userAgent || "");
+  function follow(mcp, watch) {
+    var card = document.getElementById("step3"), msg = document.getElementById("linkmsg"), row = document.getElementById("linkrow"),
+        btn = document.getElementById("linkbtn"), note = document.getElementById("linknote");
+    var started = Date.now(), errors = 0, shown = "";
+    card.hidden = false;
+    function status(cls, t) { msg.className = "muted " + cls; msg.textContent = t; }
+    function tick() {
+      if (Date.now() - started > 3 * 3600 * 1000) { status("", "This page stopped following setup. Text Hulk \"new link\" for the next one."); return; }
+      mcp.callTool(SERVER, "setup_links", { watch: watch }).then(function (res) {
+        errors = 0;
+        var s = (res && res.payload) || {};
+        if (s.state === "link") {
+          if (shown !== s.link) { btn.setAttribute("href", s.link); btn.textContent = "Connect " + s.site_name; shown = s.link; }
+          row.hidden = false;
+          note.textContent = s.note || ""; note.hidden = !s.note;
+          status(s.opened ? "ok" : "", s.opened ? "Signing in to " + s.site_name + " in the other tab. Come back here when it says all set." :
+            "Click Connect " + s.site_name + " and sign in. The link works once, for " + Math.max(1, Math.ceil(s.expires_in_seconds / 60)) + " more minutes.");
+        } else {
+          row.hidden = true; note.hidden = true;
+          if (s.state === "done") { status("ok", "All connected. You're set: text Hulk anything."); return; }
+          if (s.state === "expired") { status("", "This page stopped following setup. Text Hulk \"new link\" for the next one."); return; }
+          status("wait", s.state === "waiting" ? "Waiting for your text to Hulk..." :
+            s.state === "working" ? "Checking " + (s.site_name || "that site") + ", then the next link comes here..." : "Getting your first link ready...");
+        }
+        setTimeout(tick, document.hidden ? 8000 : 4000);
+      }).catch(function () {
+        errors++;
+        if (errors > 20) { status("", "Lost touch with Hulk. The links are also in your texts."); return; }
+        setTimeout(tick, 6000);
+      });
+    }
+    tick();
+  }
 
   document.getElementById("copy").addEventListener("click", function () {
     try { navigator.clipboard.writeText(message).then(function () { document.getElementById("copied").hidden = false; }); } catch (e) { /* the code is on screen */ }

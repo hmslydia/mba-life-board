@@ -413,9 +413,10 @@ class TextMoveTest(unittest.TestCase):
         self.assertNotIn(setup["code"], buf.getvalue())
         self.assertIsNone(re.search(r"__[A-Z_]{3,}__", page))
         self.assertNotIn("sk-ant-oat01-A", page)  # no token is ever in the page file
-        self.assertEqual(out["declare"], {"mcp": {"servers": [{"server": "hulk", "tools": ["start_text_setup"]}]}})
+        self.assertEqual(out["declare"], {"mcp": {"servers": [{"server": "hulk", "tools": ["start_text_setup", "setup_links"]}]}})
         self.assertIn('callTool(SERVER, "start_text_setup"', page)
-        self.assertIn('href="https://claude.ai/code/routines/trig_0123456789abcdef"', page)
+        self.assertEqual(setup["task"], "trig_0123456789abcdef")  # the page links to the task and passes it to Hulk
+        self.assertIn('"https://claude.ai/code/routines/" + setup.task', page)
 
     def test_notes_page_is_written_empty_with_its_two_lists(self):
         import io, contextlib

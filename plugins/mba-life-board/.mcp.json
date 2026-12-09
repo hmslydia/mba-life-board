@@ -2,7 +2,7 @@
   "mcpServers": {
     "hulk": {
       "type": "http",
-      "url": "https://aoeyfqryydxycqlmwbhd.supabase.co/functions/v1/board-mcp"
+      "url": "https://aoeyfqryydxycqlmwbhd.supabase.co/functions/v1/board-mcp-test2"
     }
   }
 }

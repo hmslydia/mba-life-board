@@ -1056,14 +1056,9 @@ def main(argv):
         if not (claude.get("trig") and claude.get("reply_hash")):
             raise SystemExit("Create the texting task first: board.py claude-task, then board.py claude-task-id")
         code, carried, left_out = text_move.build(text_move.gather(b, cfg, now), max_code=PAIR_MAX_CODE, claude=claude)
-        setup_json = json.dumps({"code": code, "number": cfg["text_number"], "server": HULK_SERVER}).replace("<", "\\u003c")
-        note = ""
-        if left_out:
-            note = ('<p class="muted">Left out to keep the setup small: ' + html.escape(", ".join(left_out)) +
-                    ". You can tell the board about any of them by text.</p>")
-        page = (PAIR_TEMPLATE.read_text().replace("__NUMBER__", html.escape(text_move.pretty_number(cfg["text_number"])))
-                .replace("__SETUP_JSON__", setup_json).replace("__LEFT_OUT__", note)
-                .replace("__TASK_URL__", f"https://claude.ai/code/routines/{claude['trig']}"))
+        setup_json = json.dumps({"code": code, "number": cfg["text_number"], "server": HULK_SERVER, "task": claude["trig"],
+                                 "left_out": left_out}).replace("<", "\\u003c")
+        page = PAIR_TEMPLATE.read_text().replace("__SETUP_JSON__", setup_json)
         path = Path(d) / TEXT_PAGE
         path.write_text(page)
         b["meta"]["text_offered_at"] = b["meta"].get("text_offered_at") or _iso(now)
@@ -1071,7 +1066,7 @@ def main(argv):
         # The code itself is never printed: it holds the student's calendar links.
         out = {"ok": True, "path": str(path), "number": text_move.pretty_number(cfg["text_number"]),
                "carried": text_move.carried_lines(carried), "left_out": left_out,
-               "declare": {"mcp": {"servers": [{"server": HULK_SERVER, "tools": ["start_text_setup"]}]}}}
+               "declare": {"mcp": {"servers": [{"server": HULK_SERVER, "tools": ["start_text_setup", "setup_links"]}]}}}
     elif cmd == "notes-page":
         path = Path(d) / NOTES_PAGE
         path.write_text(NOTES_TEMPLATE.read_text())
