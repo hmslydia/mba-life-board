@@ -6,7 +6,7 @@ model: haiku
 
 # Board check
 
-This runs a few times a day (the setup suggests 8am, 1pm and 6pm). It is built to be cheap: scripts do the comparing, and you only read what is new. Never read `board.json` yourself.
+This runs a few times a day (setup schedules 8am, 1pm and 6pm on weekdays and 10am on weekends). It is built to be cheap: scripts do the comparing, and you only read what is new. Never read `board.json` yourself.
 
 Board folder: `mba-board/` in the folder this task runs in (call it `$B`). Scripts: `${CLAUDE_PLUGIN_ROOT}/scripts/`. Scratch files go in `$B/tmp/`.
 
