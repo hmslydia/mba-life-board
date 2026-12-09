@@ -1094,7 +1094,7 @@ def main(argv):
             notes_where = f"at {notes_url} "
         else:
             notes_where = ("which you find with your Artifact tool's list action by its exact title "
-                           f'"{NOTES_TITLE}" (use the newest if there are several) ')
+                           f'"{NOTES_TITLE}" (if there are several, use the one with the most entries) ')
         old_file = _flag(args, "--from-old", None)
         words = [x for x in args[2:] if not x.startswith("--")]
         cfg_path = Path(d) / "config.json"
