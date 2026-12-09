@@ -334,8 +334,13 @@ class TextMoveTest(unittest.TestCase):
 
     def test_claude_task_command_keeps_the_key_out_of_its_output(self):
         import hashlib, io, contextlib
-        with self.assertRaises(SystemExit):  # the notes page comes first
+        # Without a notes link yet, the task is told to find the page by its title.
+        early = io.StringIO()
+        with contextlib.redirect_stdout(early):
             board.main(["claude-task", self.d, "Ana"])
+        early_prompt = Path(json.loads(early.getvalue())["instructions_file"]).read_text()
+        self.assertIn('by its exact title "MBA Board notes"', early_prompt)
+        self.assertNotIn("__", early_prompt)
         with self.assertRaises(SystemExit):
             board.main(["set", self.d, "notes_url=https://example.com/artifact/abcdefgh"])
         with contextlib.redirect_stdout(io.StringIO()):

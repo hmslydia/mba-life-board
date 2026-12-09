@@ -1086,8 +1086,15 @@ def main(argv):
         if not re.fullmatch(r"https://[a-z0-9.-]+(/[\w./-]*)?", server):
             raise SystemExit("text_server is not set")
         notes_url = cfg.get("notes_url") or ""
-        if not re.fullmatch(NOTES_URL_RE, notes_url):
-            raise SystemExit("Make the notes page first: board.py notes-page, publish it, then board.py set <dir> notes_url=<its link>")
+        if notes_url and not re.fullmatch(NOTES_URL_RE, notes_url):
+            raise SystemExit("notes_url must be the notes page's claude.ai artifact link")
+        # The notes page is made once the student is confirmed on their phone, after this task exists:
+        # without a link yet, the task finds the page by its title.
+        if notes_url:
+            notes_where = f"at {notes_url} "
+        else:
+            notes_where = ("which you find with your Artifact tool's list action by its exact title "
+                           f'"{NOTES_TITLE}" (use the newest if there are several) ')
         old_file = _flag(args, "--from-old", None)
         words = [x for x in args[2:] if not x.startswith("--")]
         cfg_path = Path(d) / "config.json"
@@ -1111,7 +1118,7 @@ def main(argv):
         prompt = (CLAUDE_PROMPT_TEMPLATE.read_text()
                   .replace("__NAME__", name).replace("__TZ__", cfg.get("timezone") or "America/New_York")
                   .replace("__KEY__", key).replace("__REPLY_URL__", f"{server}/board-claude/reply")
-                  .replace("__MEDIA_URL__", f"{server}/board-claude/media").replace("__NOTES_URL__", notes_url)
+                  .replace("__MEDIA_URL__", f"{server}/board-claude/media").replace("at __NOTES_URL__ ", notes_where)
                   .replace("__FOLLOWUP_URL__", f"{server}/board-check/followup").replace("__CALENDARS__", cal_line))
         path = Path(d) / CLAUDE_PROMPT
         path.write_text(prompt)
