@@ -56,20 +56,20 @@ input.tok { width: 100%; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace
 
 <section class="card" id="step2" hidden>
   <div class="step"><span class="n">2</span><div><h2>Text Hulk this code</h2>
-    <p class="muted">From your iPhone, to <b id="num"></b>. The code works once and expires in two hours.</p></div></div>
+    <p class="muted">From your phone, to <b id="num"></b>. The code works once and expires in two hours.</p></div></div>
   <p class="code" id="msg"></p>
   <div class="row">
-    <a class="btn main" id="open" href="#">Open in Messages</a>
+    <a class="btn main" id="open" href="#" hidden>Open in Messages (iPhone)</a>
     <button class="btn" id="copy" type="button">Copy</button>
     <span class="muted" id="copied" hidden>Copied.</span>
   </div>
-  <p class="muted">On a laptop, scan this with your iPhone camera instead:</p>
+  <p class="muted" id="scanline">Scan this with your phone's camera, then press Send:</p>
   <div class="qr" id="qr" aria-label="QR code that opens the text on your phone"></div>
-  <p class="muted">Hulk answers within a minute, then texts you one link at a time for CourseWorks, CampusGroups, Partiful and Outlook.</p>
+  <p class="muted">Hulk answers within a minute. Then your sign-in links for CourseWorks, CampusGroups, Partiful and Outlook show up below, one at a time.</p>
 </section>
 <section class="card" id="step3" hidden>
   <div class="step"><span class="n">3</span><div><h2>Connect your calendars</h2>
-    <p class="muted">Each link opens a browser here on your laptop: sign in and Hulk does the rest. The same links are texted to you.</p></div></div>
+    <p class="muted">Each link opens a browser here on your laptop: sign in and Hulk does the rest, and texts you as each one is done. Keep this page open until it says all connected.</p></div></div>
   <p class="muted wait" id="linkmsg" role="status">Waiting for your text to Hulk...</p>
   <div class="row" id="linkrow" hidden><a class="btn main" id="linkbtn" href="#" target="_blank" rel="noopener">Connect</a></div>
   <p class="muted" id="linknote" hidden></p>
@@ -276,6 +276,17 @@ var QR = (function () {
     lo.hidden = false;
   }
   function say(cls, text) { tokmsg.className = "muted " + cls; tokmsg.textContent = text; }
+  // Which laptop this page is open on, from the browser itself. It goes to the board with the token: with the phone the
+  // student texts from, it decides whether sign-in links are texted or shown here. Unsure counts as "other".
+  var LAPTOP = (function () {
+    var p = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "") + " " + (navigator.userAgent || "");
+    if (/iPhone|iPad|iPod|Android/i.test(p)) return "other";
+    if (/mac/i.test(p)) return "mac";
+    if (/win/i.test(p)) return "windows";
+    return "other";
+  })();
+  // "Open in Messages" sends from this computer, so it only helps on a Mac whose Messages is the student's iPhone.
+  if (LAPTOP === "mac") document.getElementById("open").hidden = false;
   var mcpReady = (window.claude && typeof window.claude.use === "function") ? window.claude.use("mcp") : Promise.resolve(null);
 
   function show(number, text) {
@@ -312,7 +323,7 @@ var QR = (function () {
     mcpReady.then(function (m) {
       mcp = m;
       if (!mcp) throw { code: "capability_disabled" };
-      var args = { code: setup.code, token: v };
+      var args = { code: setup.code, token: v, laptop: LAPTOP };
       if (setup.task) args.task = setup.task;
       return mcp.callTool(SERVER, "start_text_setup", args);
     }).then(function (res) {
@@ -321,16 +332,15 @@ var QR = (function () {
       tok.value = ""; tok.disabled = true;
       say("ok", "Token saved with the board.");
       show(p.number || setup.number, p.message || ("Setup " + p.pairing));
-      if (p.watch && !IS_MAC) follow(mcp, p.watch);
+      if (p.watch) follow(mcp, p.watch);
     }).catch(function (err) {
       go.disabled = false;
       say("bad", err && err.code === "capability_disabled" ? "Open this page in Claude (claude.ai or the Claude app) to continue." : explain(err));
     });
   });
 
-  // Without a Mac, the board's texts (and their sign-in links) only reach the phone, where the sign-in page can't bring up a
-  // keyboard. So on any other laptop this page follows the setup and shows each link here as it's sent.
-  var IS_MAC = /Macintosh|Mac OS X/i.test(navigator.userAgent || "");
+  // Every laptop follows the setup and shows each sign-in link here: on Windows, or a Mac with an Android phone, the board's
+  // texts never reach the laptop, so this page is where the links come; on a Mac with an iPhone they're texted too.
   function follow(mcp, watch) {
     var card = document.getElementById("step3"), msg = document.getElementById("linkmsg"), row = document.getElementById("linkrow"),
         btn = document.getElementById("linkbtn"), note = document.getElementById("linknote");
@@ -358,7 +368,7 @@ var QR = (function () {
         setTimeout(tick, document.hidden ? 8000 : 4000);
       }).catch(function () {
         errors++;
-        if (errors > 20) { status("", "Lost touch with Hulk. The links are also in your texts."); return; }
+        if (errors > 20) { status("", "Lost touch with Hulk. Text Hulk \"new link\" for the next one."); return; }
         setTimeout(tick, 6000);
       });
     }
