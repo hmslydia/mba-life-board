@@ -3,7 +3,7 @@
 One board for MBA life from Gmail, Google Calendar, CourseWorks and the job tracker sheet, with pings only when something needs you and one next step per project each morning. Read and draft only: it never sends email.
 
 ## Install
-- **claude.ai (also shows up in Cowork):** at claude.ai/plugins choose Add marketplace and enter `hmslydia/mba-life-board`, or Upload plugin with a zip of this folder.
+- **claude.ai (also shows up in Cowork):** at claude.ai/plugins choose Add, then Add marketplace, then Add from a repository, and enter `hmslydia/mba-life-board`, or Upload plugin with a zip of this folder.
 - **Claude Code:** `/plugin marketplace add hmslydia/mba-life-board`, then `/plugin install mba-life-board@mba-life-board`.
 
 Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows connect cards for Gmail and Google Calendar if they are not connected yet, helps add the calendar feeds, and schedules the check for you.
@@ -30,6 +30,13 @@ Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows 
 | `page/board-page.html` | The student's private board page. Setup publishes it as an artifact whose database only the owner can read or write; each check writes one `board/current` document to it, and Done/Snooze presses come back through `edits/*`. If that write isn't possible, the page is republished with the board built in, and `board.html` is the last fallback |
 
 Tests: `python3 -m unittest discover -s tests`
+
+## Changes in 0.5.0
+- **Setup with a code.** A student who texts Hulk "new setup" gets a link that types one line into Claude with their setup code. The setup skill hands the code to Hulk's connector (`setup_from_code`), fills in the texting task from what comes back, and the student pastes the task's token into their texts with Hulk, without having to say "copied" first: Claude watches for the new task in a background tab and reports it to Hulk itself. No pasted instructions, no server address, no setup page and no QR code. Needs the server side (darwie-fang/hulk, switch `setup_by_plugin`).
+- The task made this way is named "Hulk" with the date, holds no key, and takes its rules from Hulk's server with every message, inside fixed yes-first limits.
+- Setup says how long it takes and that it needs a paid Claude plan before it starts. The hand-over says to double-click the token and press Cmd+C, because the Copy button in the token box doesn't always work.
+- When the browser panel shows Claude's sign-in (most students haven't signed in there before), setup says one line and then watches for the sign-in to finish, checking about every 2 seconds, and carries on by itself. It no longer waits to be told. After 5 minutes it falls back to asking for "done".
+- The older way (setup page and pairing code) is unchanged for students without a code.
 
 ## Changes in 0.2.0
 - Calendar events with times west of UTC (for example `-05:00`) are no longer dropped.

@@ -7,12 +7,12 @@
     {
       "name": "mba-life-board",
       "source": "./plugins/mba-life-board",
-      "description": "One board for MBA life from Gmail, Calendar, CourseWorks and the job tracker, with a daily next step per project.",
-      "version": "0.4.1-test.12",
+      "description": "Hulk, the texting assistant for CBS students, and the MBA Life Board: one board for MBA life from Gmail, Calendar, CourseWorks and the job tracker.",
+      "version": "0.5.0-test.1",
       "category": "productivity"
     }
   ],
   "metadata": {
-    "description": "MBA Life Board: one board for classes, recruiting and club life from your Gmail and Google Calendar."
+    "description": "Hulk and the MBA Life Board: text a number, and your own Claude answers from your Gmail and Google Calendar."
   }
 }
