@@ -32,9 +32,9 @@ Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows 
 Tests: `python3 -m unittest discover -s tests`
 
 ## Changes in 0.5.0
-- **Setup with a code.** A student who texts Hulk "new setup" gets a link that types one line into Claude with their setup code. The setup skill hands the code to Hulk's connector (`setup_from_code`), fills in the texting task from what comes back, and the student pastes the task's token into their texts with Hulk. No pasted instructions, no server address, no setup page and no QR code. Needs the server side (darwie-fang/hulk, switch `setup_by_plugin`).
+- **Setup with a code.** A student who texts Hulk "new setup" gets a link that types one line into Claude with their setup code. The setup skill hands the code to Hulk's connector (`setup_from_code`), fills in the texting task from what comes back, and the student pastes the task's token into their texts with Hulk, without having to say "copied" first: Claude watches for the new task in a background tab and reports it to Hulk itself. No pasted instructions, no server address, no setup page and no QR code. Needs the server side (darwie-fang/hulk, switch `setup_by_plugin`).
 - The task made this way is named "Hulk" with the date, holds no key, and takes its rules from Hulk's server with every message, inside fixed yes-first limits.
-- Setup says how long it takes and that it needs a paid Claude plan before it starts.
+- Setup says how long it takes and that it needs a paid Claude plan before it starts. The hand-over says to double-click the token and press Cmd+C, because the Copy button in the token box doesn't always work.
 - The older way (setup page and pairing code) is unchanged for students without a code.
 
 ## Changes in 0.2.0
