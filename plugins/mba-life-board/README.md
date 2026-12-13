@@ -3,7 +3,7 @@
 One board for MBA life from Gmail, Google Calendar, CourseWorks and the job tracker sheet, with pings only when something needs you and one next step per project each morning. Read and draft only: it never sends email.
 
 ## Install
-- **claude.ai (also shows up in Cowork):** at claude.ai/plugins choose Add marketplace and enter `hmslydia/mba-life-board`, or Upload plugin with a zip of this folder.
+- **claude.ai (also shows up in Cowork):** at claude.ai/plugins choose Add, then Add marketplace, then Add from a repository, and enter `hmslydia/mba-life-board`, or Upload plugin with a zip of this folder.
 - **Claude Code:** `/plugin marketplace add hmslydia/mba-life-board`, then `/plugin install mba-life-board@mba-life-board`.
 
 Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows connect cards for Gmail and Google Calendar if they are not connected yet, helps add the calendar feeds, and schedules the check for you.

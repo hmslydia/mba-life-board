@@ -40,7 +40,7 @@ During Step 4 you sign in to four sites:
 ## Step 1. Install the plugin (required)
 
 1. On your computer, go to [claude.ai/plugins](https://claude.ai/plugins) and sign in to Claude.
-2. Choose **Add**, then **Add from repository**.
+2. Choose **Add**, then **Add marketplace**, then **Add from a repository**.
 3. Paste this and confirm:
    ```
    hmslydia/mba-life-board
