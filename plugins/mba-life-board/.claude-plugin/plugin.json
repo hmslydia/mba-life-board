@@ -1,8 +1,8 @@
 {
   "name": "mba-life-board",
   "displayName": "MBA Life Board",
-  "version": "0.4.1-test.12",
-  "description": "Watches Gmail, Google Calendar, CourseWorks and the MBA job tracker, keeps one board of school, recruiting and social life, and gives you one next step per project each morning. Read and draft only.",
+  "version": "0.5.0-test.1",
+  "description": "Sets up Hulk, the texting assistant for CBS students, in your own Claude: it answers your texts from your Gmail, Google Calendar and CourseWorks, and asks before it books, submits or deletes anything. Also keeps the MBA Life Board in Claude. Email is read and draft only.",
   "author": {
     "name": "Darwie Fang"
   },

@@ -2,6 +2,17 @@
 
 One board for classes, recruiting and club life, built from the Gmail and Google Calendar you already use. It pings you only when something needs you, sends one next step per project each morning, and keeps a private board page you can open anytime.
 
+## Fastest way: start by text (Hulk)
+
+If your number is on the pilot's list, text **new setup** to Hulk. It replies with what setup takes and two steps:
+
+1. Add this plugin (Step 1 below).
+2. On your Mac, click the link in Hulk's text and press **Send** when the Claude desktop app opens.
+
+Claude checks that Gmail and Google Calendar are connected (it shows a **Connect** card for either one that isn't), fills in your texting task, and stops once for you: click **Create**, copy the token, and say **copied**. Then you paste the token into your text thread with Hulk. That's the whole setup: about 5 minutes, on a paid Claude plan. Hulk works through your own Claude account, and asks for your yes before it emails, books, pays, submits or deletes anything.
+
+Steps 2 to 4 below are for running the board inside Claude instead.
+
 ## Before you start
 
 You need:

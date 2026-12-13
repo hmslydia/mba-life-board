@@ -31,6 +31,12 @@ Then type `/mba-life-board:setup` in a task in your MBA Board project. It shows 
 
 Tests: `python3 -m unittest discover -s tests`
 
+## Changes in 0.5.0
+- **Setup with a code.** A student who texts Hulk "new setup" gets a link that types one line into Claude with their setup code. The setup skill hands the code to Hulk's connector (`setup_from_code`), fills in the texting task from what comes back, and the student pastes the task's token into their texts with Hulk. No pasted instructions, no server address, no setup page and no QR code. Needs the server side (darwie-fang/hulk, switch `setup_by_plugin`).
+- The task made this way is named "Hulk" with the date, holds no key, and takes its rules from Hulk's server with every message, inside fixed yes-first limits.
+- Setup says how long it takes and that it needs a paid Claude plan before it starts.
+- The older way (setup page and pairing code) is unchanged for students without a code.
+
 ## Changes in 0.2.0
 - Calendar events with times west of UTC (for example `-05:00`) are no longer dropped.
 - All-day CourseWorks due dates count as due at 11:59pm local time and no longer crash triage.
