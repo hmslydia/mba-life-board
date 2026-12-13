@@ -80,7 +80,7 @@ Never ask for a password or token in chat. Never share the board page or its pro
 
 ## Signing in to Claude in the browser panel
 Most students have never signed in to Claude inside the browser panel, so the first claude.ai page you open there (the plugins page or `https://claude.ai/code/routines`) usually shows Claude's sign-in instead. When it does:
-1. Say one line and no more: "Sign in to Claude in the browser panel on the right. I'll carry on by myself as soon as you're in." Never type, read or ask for their email, password or sign-in code, and take no screenshot while the sign-in is showing.
+1. Say this and no more: "This panel is Claude's own browser, separate from the app, so it needs you to sign in once. I'll carry on the moment you're in." Never type, read or ask for their email, password or sign-in code, and take no screenshot while the sign-in is showing.
 2. **Don't wait for them to tell you.** Keep going in the same turn and watch for the sign-in to finish: about every 2 seconds, search the page for what you came for (on the routines page, a button named **New task**; on the plugins page, a button named **Add**). Use the page search only; don't read the page. Put several checks in one batch (wait 2 seconds, search, wait 2 seconds, search, five times) so each call covers about 10 seconds.
 3. The moment the search finds it, carry on with the step you were on, and say nothing about the sign-in.
 4. If the sign-in form is gone but what you came for isn't there (after signing in Claude often lands on its home page), open the address you wanted again, once, and keep checking.
