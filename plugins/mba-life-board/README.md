@@ -34,7 +34,7 @@ Tests: `python3 -m unittest discover -s tests`
 ## Changes in 0.5.0
 - **Setup with a code.** A student who texts Hulk "new setup" gets a link that types one line into Claude with their setup code. The setup skill hands the code to Hulk's connector (`setup_from_code`), fills in the texting task from what comes back, and the student pastes the task's token into their texts with Hulk, without having to say "copied" first: Claude watches for the new task in a background tab and reports it to Hulk itself. No pasted instructions, no server address, no setup page and no QR code. Needs the server side (darwie-fang/hulk, switch `setup_by_plugin`).
 - The task made this way is named "Hulk" with the date, holds no key, and takes its rules from Hulk's server with every message, inside fixed yes-first limits.
-- Setup says how long it takes and that it needs a paid Claude plan before it starts. The hand-over says to double-click the token and press Cmd+C, because the Copy button in the token box doesn't always work.
+- Setup says how long it takes and that it needs a paid Claude plan before it starts. The hand-over says to click three times on the token and press Cmd+C (Ctrl+C on Windows): a double-click stops at the dashes in the token and gets only part of it, and the Copy button in the token box doesn't always work (0.5.0-test.5).
 - When the browser panel shows Claude's sign-in (most students haven't signed in there before), setup says one line and then watches for the sign-in to finish, checking about every 2 seconds, and carries on by itself. It no longer waits to be told. After 5 minutes it falls back to asking for "done".
 - The older way (setup page and pairing code) is unchanged for students without a code.
 
