@@ -36,7 +36,7 @@ The student texted Hulk, added this plugin, and clicked Hulk's link, which typed
    1. **Name**: Hulk
    2. **Instructions**: paste (**Cmd+V**, or **Ctrl+V** on Windows)
    3. **Trigger**: **API**
-   4. **Advanced settings** → **Connectors**: **Add connector** for each of **Gmail**, **Google Calendar** and **hulk** that isn't listed
+   4. **Connectors** (a tab on the form, or under **Advanced settings**): **Add connector** for each of **Gmail**, **Google Calendar** and **hulk** that isn't listed
    5. **Create**
    6. **Click three times on the token** in the box that appears, so all of it turns blue (it starts sk-ant), press **Cmd+C** (**Ctrl+C** on Windows), and close the box. A double-click gets only part of it.
    7. **Paste it into your text thread with Hulk** (`number`) and send it. It's one long line: that's normal.
@@ -45,8 +45,8 @@ The student texted Hulk, added this plugin, and clicked Hulk's link, which typed
 6. **Keep going in the same turn: don't end your turn after the hand-over.** Watch for their new task and give it to Hulk yourself. This is the step that failed when a Claude stopped at the hand-over (Martin, Dec 16), so finish it.
    - Hulk's `setup_progress` with step `watching`.
    - About every 10 seconds, open `https://claude.ai/code/routines` again in the background tab and search the page for links containing `/code/routines/trig_`. Never touch the form's tab, and never open a task's Edit.
-   - The first id that wasn't in your list (the list shows the newest first) is theirs. Call Hulk's `report_task` with `code` and that id. If it answers with an error, call it once more.
-   - Then call Hulk's `setup_status` about every 20 seconds until it says **Paired** or **Paired and checked**, or that the code has expired, for up to 15 minutes from the hand-over in all. Close the background tab and end with one line: "All set on my side. Hulk texts you once your task has answered."
+   - The first id that wasn't in your list (the list shows the newest first) is theirs. Call Hulk's `report_task` with `code` and that id. If it answers with an error, call it once more. **No `report_task` among Hulk's tools** (Claude kept an older list of them): open `task_url` followed by `/` and that id in the background tab instead; it answers "saved".
+   - Then call Hulk's `setup_status` about every 20 seconds until it says **Paired** or **Paired and checked**, or that the code has expired, for up to 15 minutes from the hand-over in all. No `setup_status` tool: skip this; reporting the task was enough. Close the background tab and end with one line: "All set on my side. Hulk texts you once your task has answered."
    - **If you can't open a background tab** (no built-in browser), **or no new task has appeared after 15 minutes** (they may have made it in another browser, where you can't see it): Hulk's `setup_progress` with step `task_not_found`, then say only "One more thing for Hulk: text it your task's link with a few words in front, like: my task claude.ai/code/routines/trig_… (open the task under **Scheduled** to see it)."
 7. **If they come back.** Hulk's own texts say what is missing; your job is only to help them do it:
    - Hulk texted "Got your token, but Claude hasn't told me which task is yours", or they say "tell Hulk which task is mine": read their task list again (a background tab, links containing `/code/routines/trig_`; the newest is first) and call `report_task` with its id; or tell them to text Hulk the task's link with a few words in front.
